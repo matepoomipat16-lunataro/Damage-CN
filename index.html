@@ -217,6 +217,12 @@
   table.ed .c-price{width:104px}
   table.ed .c-amt{width:104px;text-align:right;font-weight:700;color:var(--navy);white-space:nowrap}
   table.ed .c-del{width:40px;text-align:center}
+  table.ed .c-chk{width:70px;text-align:center}
+  table.ed .c-chk input{width:22px;height:22px;accent-color:#1E8A55;cursor:pointer}
+  table.ed tbody tr.chk td{background:#EEF8F2!important}
+  .cnt-ok{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:12px;background:#E5F5EC;color:#1E8A55}
+  .cnt-no{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:12px;background:#EEF2F6;color:#5E738A}
+  .lock-hint{font-size:12.5px;color:var(--warn);background:var(--warnbg);border-radius:6px;padding:6px 8px}
   table.ed .num-in{text-align:right}
   table.ed tfoot td{position:sticky;bottom:0;background:var(--navy);color:#fff;font-weight:700;padding:9px 6px}
   .x-del{border:0;background:#FDECEA;color:var(--err);width:28px;height:28px;border-radius:6px;cursor:pointer;font-size:16px;line-height:1}
@@ -1616,14 +1622,16 @@
       if (x.CNNo) info.push('ใบลดหนี้: ' + esc(thaiDate(x.CNDate)) + ' · เลขที่ ' + esc(x.CNNo));
       if (x.BillingNo) info.push('วางบิล: ' + esc(thaiDate(x.BillingDate)) + ' · เลขที่ ' + esc(x.BillingNo));
       return '<div class="inb" style="border-left-color:' + s.color + '" data-no="' + esc(x.returnNo) + '">' +
-        '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="no">' + esc(x.returnNo) + '</span>' + stPill(x.status) + '</div>' +
+        '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="no">' + esc(x.returnNo) + '</span>' + stPill(x.status) +
+        (x.counted ? '<span class="cnt-ok">✔ ตรวจนับแล้ว</span>' : '<span class="cnt-no">ยังไม่ตรวจนับ</span>') + '</div>' +
         '<div class="small" style="margin-top:4px"><b>' + esc(x.storeCode) + '</b> · ' + esc(x.storeName) + '</div>' +
         '<div class="small muted">' + (x.docType === 'DOC' ? 'ใบคืนจากระบบร้านค้า' : x.itemCount + ' รายการ · ' + fmt(x.totalPcs) + ' ชิ้น') +
         ' · รับคืน ' + esc(thaiDate(x.returnDate)) + ' · ผู้รับคืน ' + esc(x.receiverName) + '</div>' +
         (x.compTotal ? '<div class="small" style="margin-top:4px">ราคาชดเชยรวม <span class="comp">฿' + money(x.compTotal) + '</span></div>' : '') +
         (info.length ? '<div class="info">' + info.join('<br>') + '</div>' : '') +
         '<div class="edit"><select class="inbSel">' + AST_KEYS.map(k => '<option value="' + k + '"' + (k === x.status ? ' selected' : '') + '>' + esc(AST[k].label) + '</option>').join('') + '</select>' +
-        '<div class="fields"></div></div>' +
+        '<div class="fields"></div>' +
+        (x.counted ? '' : '<div class="lock-hint">เปลี่ยนสถานะได้หลังตรวจนับ — กด “แก้ไขรายการ / ราคาชดเชย” แล้วติ๊ก “ตรวจนับแล้ว” ให้ครบทุกรายการ</div>') + '</div>' +
         '<div class="acts"><button class="btn btn-primary btn-sm inbSave">บันทึกสถานะ</button>' +
         '<button class="btn btn-outline btn-sm inbEdit">แก้ไขรายการ / ราคาชดเชย</button>' +
         '<button class="btn btn-outline btn-sm inbPdf">PDF</button><button class="btn btn-ok btn-sm inbXls">Excel</button></div></div>';
@@ -1639,10 +1647,17 @@
         fieldsBox.innerHTML = s.fields.map(f => '<div><label class="f" style="margin-top:0">' + esc(f[1]) + ' <span class="req">*</span></label>' +
           '<input type="' + f[2] + '" data-f="' + f[0] + '" value="' + esc(x[f[0]] || '') + '"></div>').join('');
       };
-      sel.onchange = drawFields;
+      sel.onchange = () => {
+        if (!x.counted && sel.value !== 'PENDING' && sel.value !== x.status) {
+          toast('ยังไม่ได้ตรวจนับ — ติ๊ก “ตรวจนับแล้ว” ให้ครบก่อนเปลี่ยนสถานะ', 'err');
+          sel.value = x.status;
+        }
+        drawFields();
+      };
       drawFields();
       card.querySelector('.inbSave').onclick = async () => {
         const st = sel.value, vals = {};
+        if (!x.counted && st !== 'PENDING') return toast('ยังไม่ได้ตรวจนับ — ติ๊ก “ตรวจนับแล้ว” ให้ครบก่อนเปลี่ยนสถานะ', 'err');
         for (const f of AST[st].fields) {
           const v = fieldsBox.querySelector('[data-f="' + f[0] + '"]').value.trim();
           if (!v) return toast('กรุณากรอก' + f[1], 'err');
@@ -1705,7 +1720,7 @@
   }
   function renderLineEditor() {
     const x = ED.x;
-    const rows = ED.items.map((it, i) => '<tr class="' + (it.manual ? 'manual' : '') + '">' +
+    const rows = ED.items.map((it, i) => '<tr class="' + (it.manual ? 'manual' : '') + (it.checked ? ' chk' : '') + '">' +
       '<td class="c-no">' + (i + 1) + '</td>' +
       '<td class="c-code">' + (it.manual ? '<span class="chip warn">กรอกเอง</span>' : esc(it.code)) + '</td>' +
       '<td>' + (it.manual
@@ -1716,11 +1731,14 @@
       '<td class="c-qty"><input type="number" inputmode="numeric" min="0" data-i="' + i + '" class="edQty num-in" value="' + (Number(it.total) || '') + '"></td>' +
       '<td class="c-price"><input type="number" inputmode="decimal" min="0" step="0.01" data-i="' + i + '" class="edPrice num-in" value="' + (Number(it.unitPrice) || '') + '" placeholder="0.00"></td>' +
       '<td class="c-amt" data-amt="' + i + '">' + money((Number(it.total) || 0) * (Number(it.unitPrice) || 0)) + '</td>' +
+      '<td class="c-chk"><input type="checkbox" class="edChk" data-i="' + i + '"' + (it.checked ? ' checked' : '') + '></td>' +
       '<td class="c-del"><button class="x-del edDel" data-i="' + i + '" title="ลบ">×</button></td></tr>').join('');
     const table = '<div class="ed-wrap"><table class="ed"><thead><tr><th class="c-no">#</th><th>รหัสสินค้า</th><th>รายการสินค้า</th><th>หมายเหตุ</th>' +
-      '<th style="text-align:right">จำนวน (ชิ้น)</th><th style="text-align:right">ราคา/ชิ้น (฿)</th><th style="text-align:right">รวม (฿)</th><th></th></tr></thead>' +
-      '<tbody>' + (rows || '<tr><td colspan="8" class="center muted" style="padding:16px">ยังไม่มีรายการ — เพิ่มสินค้าจากช่องด้านบน</td></tr>') + '</tbody>' +
-      '<tfoot><tr><td colspan="4" id="edSumL"></td><td style="text-align:right" id="edSumPcs"></td><td style="text-align:right">รวมชดเชย</td><td style="text-align:right" id="edSumR"></td><td></td></tr></tfoot></table></div>';
+      '<th style="text-align:right">จำนวน (ชิ้น)</th><th style="text-align:right">ราคา/ชิ้น (฿)</th><th style="text-align:right">รวม (฿)</th>' +
+      '<th class="c-chk" title="ติ๊กทั้งหมด"><label style="cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px">ตรวจนับแล้ว<input type="checkbox" id="edChkAll"' +
+      (ED.items.length && ED.items.every(it => it.checked) ? ' checked' : '') + '></label></th><th></th></tr></thead>' +
+      '<tbody>' + (rows || '<tr><td colspan="9" class="center muted" style="padding:16px">ยังไม่มีรายการ — เพิ่มสินค้าจากช่องด้านบน</td></tr>') + '</tbody>' +
+      '<tfoot><tr><td colspan="4" id="edSumL"></td><td style="text-align:right" id="edSumPcs"></td><td style="text-align:right">รวมชดเชย</td><td style="text-align:right" id="edSumR"></td><td class="c-chk" id="edSumChk"></td><td></td></tr></tfoot></table></div>';
     openModal({
       title: 'แก้ไขรายการ · ' + x.returnNo,
       wide: true,
@@ -1735,6 +1753,7 @@
     const upSum = () => {
       const t = edTotals();
       $('#edSumL').textContent = 'รวม ' + ED.items.length + ' รายการ';
+      $('#edSumChk').textContent = ED.items.filter(it => it.checked).length + '/' + ED.items.length;
       $('#edSumPcs').textContent = fmt(t.pcs);
       $('#edSumR').textContent = '฿' + money(t.amt);
     };
@@ -1760,13 +1779,24 @@
     body.querySelectorAll('.edDesc').forEach(el => el.oninput = () => { ED.items[+el.dataset.i].desc = el.value; });
     body.querySelectorAll('.edSize').forEach(el => el.oninput = () => { ED.items[+el.dataset.i].size = el.value; ED.items[+el.dataset.i].color = ''; });
     body.querySelectorAll('.edDel').forEach(el => el.onclick = () => { ED.items.splice(+el.dataset.i, 1); renderLineEditor(); });
+    const syncAll = () => { const a = $('#edChkAll'); if (a) a.checked = ED.items.length > 0 && ED.items.every(it => it.checked); };
+    body.querySelectorAll('.edChk').forEach(el => el.onchange = () => {
+      ED.items[+el.dataset.i].checked = el.checked;
+      el.closest('tr').classList.toggle('chk', el.checked);
+      syncAll(); upSum();
+    });
+    if ($('#edChkAll')) $('#edChkAll').onchange = e => {
+      ED.items.forEach(it => it.checked = e.target.checked);
+      body.querySelectorAll('.edChk').forEach(el => { el.checked = e.target.checked; el.closest('tr').classList.toggle('chk', e.target.checked); });
+      upSum();
+    };
     $('#edManual').onclick = () => {
-      ED.items.push({ code: '', barcode: '', desc: '', size: '', color: '', src: 'กรอกเอง', uic: '', uis: '', total: 0, note: '', unitPrice: 0, manual: true });
+      ED.items.push({ code: '', barcode: '', desc: '', size: '', color: '', src: 'กรอกเอง', uic: '', uis: '', total: 0, note: '', unitPrice: 0, manual: true, checked: false });
       renderLineEditor();
     };
     const addProd = p => {
       ED.items.push({ code: p.code, barcode: p.barcode || '', desc: p.desc, size: '', color: '', src: p.src || 'ค้นหา',
-        uic: p.uic, uis: p.uis, total: 0, note: '', unitPrice: 0, manual: false });
+        uic: p.uic, uis: p.uis, total: 0, note: '', unitPrice: 0, manual: false, checked: false });
       renderLineEditor();
       const qs = $('#mBody').querySelectorAll('.edQty');
       if (qs.length) { qs[qs.length - 1].focus(); qs[qs.length - 1].scrollIntoView({ block: 'center' }); }
