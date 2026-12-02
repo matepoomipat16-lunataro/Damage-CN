@@ -310,7 +310,7 @@
   'use strict';
 
   /* ใส่ URL ของ Web app (/exec) เมื่อนำหน้านี้ไปโฮสต์นอก Apps Script เช่น GitHub Pages (เพื่อเปิดกล้องสแกนสดได้) */
-  const API_URL = '';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbxLzbzb_JtnwJMxfOOQkD3K8GEhuXVilcD5XOTsvMbaj0rf9FfJI9GidW0LH26xYArdQA/exec'; // ใช้เมื่อเปิดนอก Apps Script (GitHub) — ใน Apps Script ระบบไม่ใช้ค่านี้
   const IN_GAS = !!(window.google && google.script && google.script.run);
   function call(fn, ...args) {
     const p = new Promise((resolve, reject) => {
