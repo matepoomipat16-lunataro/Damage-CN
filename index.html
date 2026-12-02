@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
+<base target="_top">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>ระบบรับคืนของเสียร้านค้า - TM Unitrade</title>
@@ -12,6 +13,14 @@
       (document.body || document.documentElement).appendChild(d); }
     d.textContent = 'ข้อผิดพลาดของหน้าเว็บ: ' + msg;
   };
+  (function () {
+    // เปิดจาก LINE: ให้เด้งไปเปิดในเบราว์เซอร์ของเครื่อง (LINE รองรับ openExternalBrowser=1)
+    try {
+      if (/ Line\//i.test(navigator.userAgent) && location.protocol === 'https:' && !/openExternalBrowser=1/.test(location.search)) {
+        location.replace(location.href.split('#')[0] + (location.search ? '&' : '?') + 'openExternalBrowser=1');
+      }
+    } catch (e) { /* ignore */ }
+  })();
   window.addEventListener('error', function (e) { window.__showErr((e.message || 'error') + (e.lineno ? ' (บรรทัด ' + e.lineno + ')' : '')); });
   window.addEventListener('unhandledrejection', function (e) { window.__showErr(e.reason && e.reason.message || String(e.reason)); });
 </script>
@@ -149,7 +158,14 @@
   table.tbl tr:nth-child(even) td{background:#F7FAFD}
   table.tbl tfoot td{background:var(--sky);font-weight:700}
   .num{text-align:center;white-space:nowrap}
-  .reader{width:100%;min-height:240px;background:#0d1b2a;border-radius:8px;overflow:hidden}
+  .reader-wrap{position:relative;height:200px;border-radius:10px;overflow:hidden;background:#0d1b2a}
+  .reader{width:100%;height:100%}
+  #reader video{width:100%!important;height:200px!important;object-fit:cover;display:block}
+  #reader canvas,#reader img{display:none!important}
+  .scan-guide{position:absolute;left:26px;right:26px;top:45px;bottom:45px;border:2px solid rgba(255,255,255,.85);border-radius:8px;pointer-events:none;box-shadow:0 0 0 999px rgba(0,0,0,.25)}
+  .scan-guide span{position:absolute;left:8px;right:8px;top:50%;height:2px;background:#ff4d4d;box-shadow:0 0 6px #ff4d4d}
+  .modal.top{align-items:flex-start;padding:10px}
+  .modal.top .modal-box{border-radius:14px;max-height:none}
 
   .hist-item{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px;background:#fff}
   .hist-item .grow{flex:1;min-width:0}
@@ -294,7 +310,7 @@
   'use strict';
 
   /* ใส่ URL ของ Web app (/exec) เมื่อนำหน้านี้ไปโฮสต์นอก Apps Script เช่น GitHub Pages (เพื่อเปิดกล้องสแกนสดได้) */
-  const API_URL = 'https://script.google.com/macros/s/AKfycbxLzbzb_JtnwJMxfOOQkD3K8GEhuXVilcD5XOTsvMbaj0rf9FfJI9GidW0LH26xYArdQA/exec';
+  const API_URL = '';
   const IN_GAS = !!(window.google && google.script && google.script.run);
   function call(fn, ...args) {
     const p = new Promise((resolve, reject) => {
@@ -388,7 +404,8 @@
     body,
     buttons = [],
     onClose = null,
-    wide = false
+    wide = false,
+    top = false
   }) {
     const prev = modalOnClose;
     modalOnClose = null;
@@ -407,6 +424,7 @@
     });
     f.classList.toggle('hidden', !buttons.length);
     $('#modal .modal-box').classList.toggle('wide', !!wide);
+    $('#modal').classList.toggle('top', !!top);
     modalOnClose = onClose;
     $('#modal').classList.remove('hidden');
   }
@@ -730,7 +748,8 @@
     scanLocked = false;
     openModal({
       title: 'สแกนบาร์โค้ด',
-      body: "<div id=\"reader\" class=\"reader\"></div>\n      <div id=\"camMsg\" class=\"small muted center\" style=\"margin:8px 0\">เล็งบาร์โค้ดให้อยู่ในกรอบ</div>\n      <label class=\"btn btn-outline full\">ถ่ายรูปบาร์โค้ดแทน<input type=\"file\" accept=\"image/*\" capture=\"environment\" id=\"camFile\" hidden></label>",
+      top: true,
+      body: "<div class=\"reader-wrap\"><div id=\"reader\" class=\"reader\"></div><div class=\"scan-guide\"><span></span></div></div>\n      <div id=\"camMsg\" class=\"small muted center\" style=\"margin:8px 0\">เล็งบาร์โค้ดให้อยู่ในกรอบ</div>\n      <label class=\"btn btn-outline full\">ถ่ายรูปบาร์โค้ดแทน<input type=\"file\" accept=\"image/*\" capture=\"environment\" id=\"camFile\" hidden></label>",
       buttons: [{
         label: 'ปิด',
         cls: 'btn-ghost',
@@ -761,24 +780,43 @@
     }
     try {
       qr = new Html5Qrcode('reader', qrConfig());
-      await qr.start({
-        facingMode: 'environment'
-      }, {
-        fps: 12,
-        qrbox: (w, h) => ({
-          width: Math.floor(Math.min(w * 0.88, 340)),
-          height: Math.floor(Math.min(h * 0.5, 150))
-        })
-      }, code => {
+      const cfg = { fps: 12, aspectRatio: 1.777778 };
+      const onCode = code => {
         if (scanLocked) return;
         scanLocked = true;
         if (navigator.vibrate) navigator.vibrate(60);
         closeModal();
         handleScanned(code);
-      }, () => {});
+      };
+      try {
+        await qr.start({ facingMode: 'environment' }, cfg, onCode, () => {});
+      } catch (first) {
+        // วิธีที่ 2: เลือกกล้องหลังจากรายการกล้องในเครื่อง
+        const cams = await Html5Qrcode.getCameras();
+        if (!cams || !cams.length) throw first;
+        const back = cams.find(c => /back|rear|environment|หลัง/i.test(c.label)) || cams[cams.length - 1];
+        await qr.start(back.id, cfg, onCode, () => {});
+      }
     } catch (err) {
-      $('#camMsg').innerHTML = 'เปิดกล้องสดในหน้านี้ไม่ได้ — กดปุ่ม <b>ถ่ายรูปบาร์โค้ดแทน</b> ด้านล่าง';
+      $('#camMsg').innerHTML = cameraErrorText(err) + '<br>ระหว่างนี้กดปุ่ม <b>ถ่ายรูปบาร์โค้ดแทน</b> ด้านล่างได้';
     }
+  }
+  function cameraErrorText(err) {
+    const name = (err && err.name) || '';
+    const msg = String((err && err.message) || err || '');
+    const ua = navigator.userAgent || '';
+    if (!window.isSecureContext) return 'หน้านี้ไม่ได้เปิดผ่าน https จึงใช้กล้องไม่ได้';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return / Line\//i.test(ua) || /FBAN|FBAV|Instagram/i.test(ua)
+        ? 'เบราว์เซอร์ในแอป LINE/Facebook ไม่อนุญาตกล้อง — กดเมนู ⋮ แล้วเลือก “เปิดในเบราว์เซอร์อื่น / Chrome”'
+        : 'เบราว์เซอร์นี้ไม่รองรับกล้อง — เปิดลิงก์ด้วย Chrome หรือ Safari';
+    }
+    if (name === 'NotAllowedError' || /permission|denied|not allowed/i.test(msg))
+      return 'ยังไม่ได้อนุญาตกล้อง — กดรูปแม่กุญแจ/⋮ ที่แถบที่อยู่ → การอนุญาต → กล้อง → อนุญาต แล้วรีเฟรช';
+    if (name === 'NotReadableError' || /could not start|in use|readable/i.test(msg))
+      return 'กล้องถูกแอปอื่นใช้อยู่ — ปิดแอปกล้อง/LINE วิดีโอคอลก่อน แล้วลองใหม่';
+    if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'ไม่พบกล้องหลังในเครื่องนี้';
+    return 'เปิดกล้องสดไม่ได้ (' + esc(name || msg || 'ไม่ทราบสาเหตุ') + ')';
   }
   function handleScanned(code) {
     $('#q').value = normCode(code);
@@ -803,48 +841,79 @@
     persist();
     renderAll();
   }
+  /* แตกจำนวนชิ้นเป็น ลัง / แพ็ค / เศษชิ้น อัตโนมัติ */
+  function splitQty(total, uic, uis) {
+    let rest = Math.max(0, Number(total) || 0);
+    const c = Number(uic) || 0, s = Number(uis) || 0;
+    const cs = c > 0 ? Math.floor(rest / c) : 0;
+    rest -= cs * c;
+    const sh = s > 0 && (c <= 0 || s < c) ? Math.floor(rest / s) : 0;
+    rest -= sh * s;
+    return { cs: cs, sh: sh, pc: rest };
+  }
+  const NOTE_OPTS = ['หมดอายุ', 'ชำรุด', 'อื่นๆ'];
+  function noteFieldHtml(note) {
+    note = note || '';
+    let sel = '', other = '';
+    if (note === 'หมดอายุ' || note === 'ชำรุด') sel = note;
+    else if (note) { sel = 'อื่นๆ'; other = note.replace(/^อื่นๆ\s*:\s*/, ''); }
+    return '<label class="f">หมายเหตุ <span class="req">*</span></label>' +
+      '<select id="nSel"><option value="">— เลือกหมายเหตุ —</option>' +
+      NOTE_OPTS.map(o => '<option value="' + o + '"' + (o === sel ? ' selected' : '') + '>' + (o === 'อื่นๆ' ? 'อื่นๆ (ระบุ)' : o) + '</option>').join('') +
+      '</select><input type="text" id="nOther" class="' + (sel === 'อื่นๆ' ? '' : 'hidden') + '" style="margin-top:6px" placeholder="ระบุหมายเหตุ" value="' + esc(other) + '">';
+  }
+  function bindNoteField() {
+    $('#nSel').onchange = () => {
+      const o = $('#nSel').value === 'อื่นๆ';
+      $('#nOther').classList.toggle('hidden', !o);
+      if (o) $('#nOther').focus();
+    };
+  }
+  function readNote() {
+    const v = $('#nSel').value;
+    if (!v) { toast('กรุณาเลือกหมายเหตุ', 'err'); return null; }
+    if (v === 'อื่นๆ') {
+      const t = $('#nOther').value.trim();
+      if (!t) { toast('กรุณาระบุหมายเหตุ (อื่นๆ)', 'err'); $('#nOther').focus(); return null; }
+      return 'อื่นๆ: ' + t;
+    }
+    return v;
+  }
   function openQtyModal(prod, editIdx) {
     if (S.returnNo) return;
     const editing = editIdx !== undefined && editIdx !== null;
     const it = editing ? S.items[editIdx] : prod;
     const hasCs = Number(it.uic) > 0,
-      hasSh = Number(it.uis) > 0;
-    const v = k => editing ? Number(it[k]) || '' : '';
+      hasSh = Number(it.uis) > 0 && !(Number(it.uic) > 0 && Number(it.uis) >= Number(it.uic));
     openModal({
       title: editing ? 'แก้ไขจำนวน' : 'เพิ่มรายการรับคืน',
-      body: "<div class=\"prod-head\"><div class=\"d\">" + esc(it.desc) + "</div>\n        <div class=\"small muted\" style=\"margin-top:4px\"><span class=\"chip\">" + esc(it.code) + "</span>" + (it.barcode ? "<span class=\"chip gray\">" + esc(it.barcode) + "</span>" : '') + "<span class=\"chip gray\">" + esc(it.src) + "</span>" + unitsText(it) + "</div>\n        " + (it.alt ? "<div class=\"small\" style=\"margin-top:6px;color:var(--warn)\">บาร์โค้ดนี้มีหลายรหัสใน EGRN (" + it.alt.map(esc).join(', ') + ") — ใช้รหัสค่ามากสุด " + esc(it.code) + "</div>" : '') + "\n        " + (it.inPrice === false ? "<div class=\"small\" style=\"margin-top:6px;color:var(--warn)\">ไม่พบรหัสนี้ใน Price Structure — ระบุจำนวนเป็นชิ้น</div>" : '') + "</div>\n      <div class=\"qty-grid\">\n        <div class=\"qty-box " + (hasCs ? '' : 'hidden') + "\"><div class=\"lb\">ลัง (" + esc(it.uic) + " ชิ้น)</div><input type=\"number\" inputmode=\"numeric\" min=\"0\" id=\"qCs\" value=\"" + v('cs') + "\" placeholder=\"0\"></div>\n        <div class=\"qty-box " + (hasSh ? '' : 'hidden') + "\"><div class=\"lb\">แพ็ค (" + esc(it.uis) + " ชิ้น)</div><input type=\"number\" inputmode=\"numeric\" min=\"0\" id=\"qSh\" value=\"" + v('sh') + "\" placeholder=\"0\"></div>\n        <div class=\"qty-box\"><div class=\"lb\">ชิ้น</div><input type=\"number\" inputmode=\"numeric\" min=\"0\" id=\"qPc\" value=\"" + v('pc') + "\" placeholder=\"0\"></div>\n      </div>\n      <div class=\"total-line\"><span>รวม</span><span id=\"qTotal\">0 ชิ้น</span></div>\n      <label class=\"f\">หมายเหตุ (ถ้ามี)</label>\n      <input type=\"text\" id=\"qNote\" placeholder=\"เช่น บุบ / รั่ว / หมดอายุ\" value=\"" + esc(editing ? it.note || '' : '') + "\">",
-      buttons: [{
-        label: 'ยกเลิก',
-        cls: 'btn-ghost',
-        fn: closeModal
-      }, {
+      body: '<div class="prod-head"><div class="d">' + esc(it.desc) + '</div>' +
+        '<div class="small muted" style="margin-top:4px"><span class="chip">' + esc(it.code) + '</span>' + (it.barcode ? '<span class="chip gray">' + esc(it.barcode) + '</span>' : '') + '<span class="chip gray">' + esc(it.src) + '</span>' + unitsText(it) + '</div>' +
+        (it.alt ? '<div class="small" style="margin-top:6px;color:var(--warn)">บาร์โค้ดนี้มีหลายรหัสใน EGRN (' + it.alt.map(esc).join(', ') + ') — ใช้รหัสค่ามากสุด ' + esc(it.code) + '</div>' : '') + '</div>' +
+        '<label class="f">จำนวน (ชิ้น) <span class="req">*</span></label>' +
+        '<input type="number" inputmode="numeric" min="1" id="qPc" value="' + (editing ? Number(it.total) || '' : '') + '" placeholder="กรอกจำนวนชิ้นทั้งหมด" style="font-size:22px;font-weight:700;text-align:center">' +
+        '<div class="qty-grid" style="margin-top:8px">' +
+        '<div class="qty-box' + (hasCs ? '' : ' hidden') + '"><div class="lb">ลัง (' + esc(it.uic) + ' ชิ้น)</div><input type="text" id="qCs" readonly tabindex="-1" style="background:#EEF3F8"></div>' +
+        '<div class="qty-box' + (hasSh ? '' : ' hidden') + '"><div class="lb">แพ็ค (' + esc(it.uis) + ' ชิ้น)</div><input type="text" id="qSh" readonly tabindex="-1" style="background:#EEF3F8"></div>' +
+        '<div class="qty-box"><div class="lb">เศษ (ชิ้น)</div><input type="text" id="qRest" readonly tabindex="-1" style="background:#EEF3F8"></div>' +
+        '</div><div class="small muted" style="margin-top:4px">ช่องลัง / แพ็ค ระบบคำนวณจากจำนวนชิ้นให้อัตโนมัติ</div>' +
+        '<div class="total-line"><span>รวม</span><span id="qTotal">0 ชิ้น</span></div>' +
+        noteFieldHtml(editing ? it.note : ''),
+      buttons: [{ label: 'ยกเลิก', cls: 'btn-ghost', fn: closeModal }, {
         label: editing ? 'บันทึกการแก้ไข' : 'เพิ่มรายการ',
         id: 'qOk',
         fn: () => {
-          const vals = {
-            cs: hasCs ? Math.max(0, parseInt($('#qCs').value) || 0) : 0,
-            sh: hasSh ? Math.max(0, parseInt($('#qSh').value) || 0) : 0,
-            pc: Math.max(0, parseInt($('#qPc').value) || 0),
-            note: $('#qNote').value.trim()
-          };
-          const total = calcTotal(Object.assign({}, it, vals));
-          if (total <= 0) return toast('กรุณาระบุจำนวน', 'err');
+          const total = Math.max(0, parseInt($('#qPc').value) || 0);
+          if (total <= 0) return toast('กรุณากรอกจำนวนชิ้น', 'err');
+          const note = readNote();
+          if (note === null) return;
+          const q = splitQty(total, hasCs ? it.uic : 0, hasSh ? it.uis : 0);
+          const vals = { cs: q.cs, sh: q.sh, pc: q.pc, total: total, note: note };
           if (editing) {
-            Object.assign(S.items[editIdx], vals, {
-              total
-            });
+            Object.assign(S.items[editIdx], vals);
             toast('แก้ไขแล้ว', 'ok');
-          } else addItem(Object.assign({
-            code: it.code,
-            barcode: it.barcode,
-            desc: it.desc,
-            src: it.src,
-            uic: it.uic,
-            uis: it.uis,
-            manual: false
-          }, vals, {
-            total
-          }));
+          } else addItem(Object.assign({ code: it.code, barcode: it.barcode, desc: it.desc, src: it.src,
+            uic: hasCs ? it.uic : '', uis: hasSh ? it.uis : '', manual: false }, vals));
           closeModal();
           markDirty();
           if (editing && reopenSummary) {
@@ -855,28 +924,24 @@
       }]
     });
     const upd = () => {
-      const vals = {
-        cs: hasCs ? +$('#qCs').value || 0 : 0,
-        sh: hasSh ? +$('#qSh').value || 0 : 0,
-        pc: +$('#qPc').value || 0
-      };
-      $('#qTotal').textContent = fmt(calcTotal(Object.assign({}, it, vals))) + ' ชิ้น';
+      const total = Math.max(0, parseInt($('#qPc').value) || 0);
+      const q = splitQty(total, hasCs ? it.uic : 0, hasSh ? it.uis : 0);
+      $('#qCs').value = q.cs;
+      $('#qSh').value = q.sh;
+      $('#qRest').value = q.pc;
+      $('#qTotal').textContent = fmt(total) + ' ชิ้น';
     };
-    ['#qCs', '#qSh', '#qPc'].forEach(s => $(s).addEventListener('input', upd));
+    $('#qPc').addEventListener('input', upd);
+    bindNoteField();
     upd();
-    setTimeout(() => {
-      const el = hasCs ? $('#qCs') : $('#qPc');
-      el && el.focus();
-    }, 80);
+    setTimeout(() => { const el = $('#qPc'); el && el.focus(); }, 80);
   }
   function addItem(it) {
     if (!it.manual) {
       const ex = S.items.find(x => !x.manual && x.code === it.code && (x.note || '') === (it.note || ''));
       if (ex) {
-        ex.cs = (+ex.cs || 0) + (+it.cs || 0);
-        ex.sh = (+ex.sh || 0) + (+it.sh || 0);
-        ex.pc = (+ex.pc || 0) + (+it.pc || 0);
-        ex.total = calcTotal(ex);
+        ex.total = (Number(ex.total) || 0) + (Number(it.total) || 0);
+        Object.assign(ex, splitQty(ex.total, ex.uic, ex.uis));
         toast('เพิ่มจำนวนในรายการเดิมแล้ว', 'ok');
         return;
       }
@@ -898,7 +963,7 @@
     }, preset || {});
     openModal({
       title: editing ? 'แก้ไขรายการ (กรอกเอง)' : 'เพิ่มสินค้าที่หาไม่เจอ',
-      body: "<label class=\"f\">ชื่อสินค้า <span class=\"req\">*</span></label>\n      <input type=\"text\" id=\"mDesc\" value=\"" + esc(it.desc) + "\" placeholder=\"เช่น ซันซิล แชมพู สีชมพู\">\n      <label class=\"f\">ขนาด <span class=\"req\">*</span></label>\n      <div class=\"row2\"><input type=\"number\" inputmode=\"decimal\" id=\"mSize\" value=\"" + esc(it.sizeVal) + "\" placeholder=\"เช่น 70\">\n        <select id=\"mUnit\"><option " + (it.sizeUnit === 'กรัม' ? 'selected' : '') + ">กรัม</option><option " + (it.sizeUnit === 'มล.' ? 'selected' : '') + ">มล.</option></select></div>\n      <label class=\"f\">สี</label>\n      <input type=\"text\" id=\"mColor\" value=\"" + esc(it.color) + "\" placeholder=\"เช่น ชมพู / ฟ้า\">\n      <label class=\"f\">บาร์โค้ด (ถ้ามี)</label>\n      <input type=\"text\" id=\"mBc\" value=\"" + esc(it.barcode) + "\" inputmode=\"numeric\">\n      <label class=\"f\">จำนวน (ชิ้น) <span class=\"req\">*</span></label>\n      <input type=\"number\" inputmode=\"numeric\" min=\"1\" id=\"mPc\" value=\"" + esc(it.pc) + "\" placeholder=\"0\">\n      <label class=\"f\">หมายเหตุ (ถ้ามี)</label>\n      <input type=\"text\" id=\"mNote\" value=\"" + esc(editing ? it.note || '' : '') + "\">",
+      body: "<label class=\"f\">ชื่อสินค้า <span class=\"req\">*</span></label>\n      <input type=\"text\" id=\"mDesc\" value=\"" + esc(it.desc) + "\" placeholder=\"เช่น ซันซิล แชมพู สีชมพู\">\n      <label class=\"f\">ขนาด <span class=\"req\">*</span></label>\n      <div class=\"row2\"><input type=\"number\" inputmode=\"decimal\" id=\"mSize\" value=\"" + esc(it.sizeVal) + "\" placeholder=\"เช่น 70\">\n        <select id=\"mUnit\"><option " + (it.sizeUnit === 'กรัม' ? 'selected' : '') + ">กรัม</option><option " + (it.sizeUnit === 'มล.' ? 'selected' : '') + ">มล.</option></select></div>\n      <label class=\"f\">สี</label>\n      <input type=\"text\" id=\"mColor\" value=\"" + esc(it.color) + "\" placeholder=\"เช่น ชมพู / ฟ้า\">\n      <label class=\"f\">บาร์โค้ด (ถ้ามี)</label>\n      <input type=\"text\" id=\"mBc\" value=\"" + esc(it.barcode) + "\" inputmode=\"numeric\">\n      <label class=\"f\">จำนวน (ชิ้น) <span class=\"req\">*</span></label>\n      <input type=\"number\" inputmode=\"numeric\" min=\"1\" id=\"mPc\" value=\"" + esc(it.pc) + "\" placeholder=\"0\">" + noteFieldHtml(editing ? it.note : ''),
       buttons: [{
         label: 'ยกเลิก',
         cls: 'btn-ghost',
@@ -913,6 +978,8 @@
           if (!desc) return toast('กรุณากรอกชื่อสินค้า', 'err');
           if (!sizeVal) return toast('กรุณาระบุขนาด (กรัม / มล.)', 'err');
           if (pc <= 0) return toast('กรุณาระบุจำนวนชิ้น', 'err');
+          const note = readNote();
+          if (note === null) return;
           const vals = {
             desc,
             sizeVal,
@@ -924,7 +991,7 @@
             cs: 0,
             sh: 0,
             total: pc,
-            note: $('#mNote').value.trim(),
+            note: note,
             code: '',
             src: 'กรอกเอง',
             uic: '',
@@ -944,7 +1011,9 @@
         }
       }]
     });
+    bindNoteField();
   }
+
   function editItem(i) {
     const it = S.items[i];
     if (it.manual) openManualModal(i);else openQtyModal(null, i);
