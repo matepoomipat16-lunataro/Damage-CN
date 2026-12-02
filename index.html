@@ -47,6 +47,7 @@
   .t1{font-weight:700;font-size:17px;line-height:1.2} .t2{font-size:12.5px;opacity:.85;letter-spacing:.4px}
   .tabs{display:flex;gap:4px;max-width:900px;margin:10px auto 0}
   .tabs button{flex:1;border:0;background:rgba(255,255,255,.14);color:#fff;padding:8px 6px;border-radius:8px 8px 0 0;cursor:pointer;font-weight:500}
+  @media(max-width:480px){.tabs button{font-size:13px;padding:8px 2px}}
   .tabs button.active{background:var(--bg);color:var(--navy);font-weight:700}
 
   main{max-width:900px;margin:0 auto;padding:14px 12px 120px}
@@ -56,7 +57,7 @@
   .badge{margin-left:auto;font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:20px;background:#EEF2F6;color:var(--muted)}
   .badge.saved{background:var(--sky2);color:var(--blue)} .badge.dirty{background:var(--warnbg);color:var(--warn)} .badge.done{background:var(--okbg);color:var(--ok)}
 
-  input[type=text],input[type=number],input[type=password],input[type=search],select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text);outline:none}
+  input[type=text],input[type=number],input[type=password],input[type=search],input[type=date],select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text);outline:none}
   input:focus,select:focus{border-color:var(--blue2);box-shadow:0 0 0 3px rgba(47,123,208,.15)}
   label.f{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px;font-weight:500}
   .req{color:var(--err)}
@@ -180,6 +181,18 @@
   .progress{height:8px;background:var(--sky2);border-radius:6px;overflow:hidden;margin-top:10px}
   .progress div{height:100%;background:var(--blue);width:0;transition:width .2s}
 
+  .tabs button .nbadge{display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:10px;background:#E53935;color:#fff;font-size:12px;line-height:20px}
+  .st-chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+  .st-chip{border:1px solid var(--line);background:#fff;border-radius:16px;padding:5px 10px;font-size:13px;cursor:pointer;font-weight:600}
+  .st-chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .st-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
+  .inb{border:1px solid var(--line);border-left:6px solid #999;border-radius:8px;padding:10px 12px;margin-bottom:10px;background:#fff}
+  .inb .no{font-weight:700;color:var(--navy)}
+  .st-pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:12px}
+  .inb .info{font-size:13px;margin-top:6px;padding:6px 8px;background:#F7FAFD;border-radius:6px}
+  .inb .edit{display:grid;gap:6px;margin-top:8px}
+  .inb .fields{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .inb .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
   .toast{background:var(--navy);color:#fff;padding:10px 16px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.2);font-size:14px;max-width:90vw}
   .toast.err{background:var(--err)} .toast.ok{background:var(--ok)}
@@ -196,12 +209,14 @@
     <div>
       <div class="t1">ระบบรับคืนของเสียร้านค้า</div>
       <div class="t2" id="coName">TM UNITRADE</div>
+      <div class="t2" id="coAddr" style="font-size:11.5px;opacity:.8"></div>
     </div>
   </div>
   <nav class="tabs">
     <button data-tab="ret" class="active">รับคืนสินค้า</button>
     <button data-tab="hist">ประวัติ</button>
     <button data-tab="admin">อัปเดตข้อมูล</button>
+    <button data-tab="inbox" id="tabInbox" class="hidden">แจ้งเตือน<span class="nbadge hidden" id="nBadge">0</span></button>
   </nav>
 </header>
 
@@ -278,6 +293,14 @@
   </section>
 
   <!-- ================= อัปเดตข้อมูล ================= -->
+  <section id="tab-inbox" class="hidden">
+    <div class="card">
+      <div class="card-h">ใบรับคืนเข้าระบบ (แอดมิน) <button class="btn btn-ghost btn-sm" id="btnInboxReload" style="margin-left:auto">รีเฟรช</button></div>
+      <input type="search" id="inbQ" placeholder="ค้นหาเลขที่รับคืน / รหัสร้าน / ชื่อร้าน / เลขที่บิล">
+      <div class="st-chips" id="inbChips"></div>
+      <div id="inbList"></div>
+    </div>
+  </section>
   <section id="tab-admin" class="hidden">
     <div class="card" id="pinCard">
       <div class="card-h">เข้าสู่หน้าอัปเดตข้อมูล</div>
@@ -286,7 +309,7 @@
       <button class="btn btn-primary full" id="btnPin" style="margin-top:10px">เข้าสู่ระบบ</button>
     </div>
     <div class="card hidden" id="adminCard">
-      <div class="card-h">อัปเดตข้อมูลหลัก</div>
+      <div class="card-h">อัปเดตข้อมูลหลัก <button class="btn btn-ghost btn-sm" id="btnLogout" style="margin-left:auto">ออกจากโหมดแอดมิน</button></div>
       <p class="hint">เลือกไฟล์ Excel / CSV — ระบบจะ <b>เพิ่มเฉพาะรหัสใหม่</b> รหัสที่มีอยู่แล้วจะไม่ถูกเขียนทับ</p>
       <div id="impList"></div>
     </div>
@@ -540,6 +563,8 @@
     try {
       BOOT = (await call('getBoot')) || { counts: {} };
       if (BOOT.company && BOOT.company.name) $('#coName').textContent = BOOT.company.name;
+      if (BOOT.company) $('#coAddr').textContent = [BOOT.company.address, BOOT.company.phone ? 'Tel. ' + BOOT.company.phone : ''].filter(Boolean).join('  ');
+      restoreAdmin();
     } catch (e) {
       BOOT = { counts: {} };
       $('#masterInfo').textContent = 'อ่านค่าตั้งต้นไม่สำเร็จ: ' + (e && e.message || e);
@@ -592,15 +617,19 @@
     $('#btnHistReload').onclick = loadHistory;
     $('#histQ').addEventListener('input', debounce(renderHistory, 200));
     $('#btnPin').onclick = doPin;
+    $('#btnLogout').onclick = logoutAdmin;
+    $('#btnInboxReload').onclick = () => loadInbox(false);
+    $('#inbQ').addEventListener('input', debounce(() => renderInbox(), 200));
     $('#pin').addEventListener('keydown', e => {
       if (e.key === 'Enter') doPin();
     });
   }
   function switchTab(t) {
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
-    ['ret', 'hist', 'admin'].forEach(x => $('#tab-' + x).classList.toggle('hidden', x !== t));
+    ['ret', 'hist', 'admin', 'inbox'].forEach(x => $('#tab-' + x).classList.toggle('hidden', x !== t));
     renderActionBar(t);
     if (t === 'hist') loadHistory();
+    if (t === 'inbox') loadInbox(false);
   }
   function debounce(fn, ms) {
     let t;
@@ -1470,6 +1499,142 @@
     $('#histList').querySelectorAll('[data-xls]').forEach(b => b.onclick = () => downloadDoc('buildXlsx', b.dataset.xls));
   }
 
+
+  /* ---------------- แจ้งเตือนแอดมิน ---------------- */
+  const AST = {
+    PENDING: { label: 'รอตรวจสอบ', color: '#C0392B', bg: '#FDECEA', fields: [] },
+    APPROVED_GIFT: { label: 'อนุมัติแล้ว (ใช้ของแถมชดเชย)', color: '#1E8A55', bg: '#E5F5EC', fields: [['BillDate', 'วันที่บิล', 'date'], ['BillNo', 'เลขที่บิล', 'text']] },
+    WAIT_CN: { label: 'รออนุมัติ (ตรวจสอบแล้ว รอออกใบลดหนี้)', color: '#D35400', bg: '#FDEBD8', fields: [] },
+    CN_ISSUED: { label: 'ออกใบลดหนี้แล้ว (รอแนบ)', color: '#A67C00', bg: '#FFF6C7', fields: [['CNDate', 'วันที่ใบลดหนี้', 'date'], ['CNNo', 'เลขที่ใบลดหนี้', 'text']] },
+    DONE: { label: 'สำเร็จ (วางบิลเรียบร้อย)', color: '#0B6B3A', bg: '#D3EFDD', fields: [['BillingDate', 'วันที่วางบิล', 'date'], ['BillingNo', 'เลขที่วางบิล', 'text']] }
+  };
+  const AST_KEYS = Object.keys(AST);
+  let INBOX = [], INB_FILTER = 'ALL', inboxTimer = null, lastPending = null, IS_ADMIN = false;
+
+  function thaiDate(ymd) {
+    const m = String(ymd || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? m[3] + '/' + m[2] + '/' + (Number(m[1]) + 543) : String(ymd || '');
+  }
+  function enableAdmin(p) {
+    PIN = p;
+    IS_ADMIN = true;
+    try { localStorage.setItem('tmu_admin_pin', p); } catch (e) { /* ignore */ }
+    $('#pinCard').classList.add('hidden');
+    $('#adminCard').classList.remove('hidden');
+    $('#tabInbox').classList.remove('hidden');
+    renderImportList();
+    loadInbox(true);
+    if (inboxTimer) clearInterval(inboxTimer);
+    inboxTimer = setInterval(() => loadInbox(true), 60000);
+  }
+  async function restoreAdmin() {
+    let p = '';
+    try { p = localStorage.getItem('tmu_admin_pin') || ''; } catch (e) { /* ignore */ }
+    if (!p || !BOOT || !BOOT.pinHash || !(window.crypto && crypto.subtle)) return;
+    try { if ((await sha256Hex(p)) === BOOT.pinHash) enableAdmin(p); } catch (e) { /* ignore */ }
+  }
+  function logoutAdmin() {
+    try { localStorage.removeItem('tmu_admin_pin'); } catch (e) { /* ignore */ }
+    IS_ADMIN = false; PIN = '';
+    if (inboxTimer) clearInterval(inboxTimer);
+    $('#tabInbox').classList.add('hidden');
+    $('#adminCard').classList.add('hidden');
+    $('#pinCard').classList.remove('hidden');
+    $('#pin').value = '';
+    document.title = 'ระบบรับคืนของเสียร้านค้า - TM Unitrade';
+  }
+  async function loadInbox(silent) {
+    if (!IS_ADMIN) return;
+    if (!silent) $('#inbList').innerHTML = '<div class="muted">กำลังโหลด…</div>';
+    try {
+      INBOX = await call('listInbox', PIN);
+      const pending = INBOX.filter(x => x.status === 'PENDING').length;
+      const b = $('#nBadge');
+      b.textContent = pending;
+      b.classList.toggle('hidden', !pending);
+      document.title = (pending ? '(' + pending + ') ' : '') + 'ระบบรับคืนของเสียร้านค้า - TM Unitrade';
+      if (lastPending !== null && pending > lastPending) {
+        toast('มีใบรับคืนใหม่ ' + (pending - lastPending) + ' รายการ รอตรวจสอบ', 'err');
+        if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
+      }
+      lastPending = pending;
+      if (!$('#tab-inbox').classList.contains('hidden')) renderInbox();
+    } catch (e) {
+      if (!silent) $('#inbList').innerHTML = '<div style="color:var(--err)">' + esc(e.message) + '</div>';
+    }
+  }
+  function stPill(k) {
+    const s = AST[k] || AST.PENDING;
+    return '<span class="st-pill" style="background:' + s.bg + ';color:' + s.color + '">' + esc(s.label) + '</span>';
+  }
+  function renderInbox() {
+    const counts = { ALL: INBOX.length };
+    AST_KEYS.forEach(k => counts[k] = 0);
+    INBOX.forEach(x => counts[x.status] = (counts[x.status] || 0) + 1);
+    $('#inbChips').innerHTML = ['ALL'].concat(AST_KEYS).map(k =>
+      '<button class="st-chip' + (INB_FILTER === k ? ' on' : '') + '" data-k="' + k + '">' +
+      (k === 'ALL' ? 'ทั้งหมด' : '<span class="st-dot" style="background:' + AST[k].color + '"></span>' + esc(AST[k].label)) +
+      ' (' + (counts[k] || 0) + ')</button>').join('');
+    $('#inbChips').querySelectorAll('.st-chip').forEach(b => b.onclick = () => { INB_FILTER = b.dataset.k; renderInbox(); });
+
+    const q = $('#inbQ').value.trim().toLowerCase();
+    const list = INBOX.filter(x => (INB_FILTER === 'ALL' || x.status === INB_FILTER) &&
+      (!q || [x.returnNo, x.storeCode, x.storeName, x.BillNo, x.CNNo, x.BillingNo].join(' ').toLowerCase().indexOf(q) >= 0));
+    if (!list.length) { $('#inbList').innerHTML = '<div class="empty">ไม่มีรายการ</div>'; return; }
+
+    $('#inbList').innerHTML = list.map(x => {
+      const s = AST[x.status] || AST.PENDING;
+      const info = [];
+      if (x.BillNo) info.push('บิล: ' + esc(thaiDate(x.BillDate)) + ' · เลขที่ ' + esc(x.BillNo));
+      if (x.CNNo) info.push('ใบลดหนี้: ' + esc(thaiDate(x.CNDate)) + ' · เลขที่ ' + esc(x.CNNo));
+      if (x.BillingNo) info.push('วางบิล: ' + esc(thaiDate(x.BillingDate)) + ' · เลขที่ ' + esc(x.BillingNo));
+      return '<div class="inb" style="border-left-color:' + s.color + '" data-no="' + esc(x.returnNo) + '">' +
+        '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="no">' + esc(x.returnNo) + '</span>' + stPill(x.status) + '</div>' +
+        '<div class="small" style="margin-top:4px"><b>' + esc(x.storeCode) + '</b> · ' + esc(x.storeName) + '</div>' +
+        '<div class="small muted">' + (x.docType === 'DOC' ? 'ใบคืนจากระบบร้านค้า' : x.itemCount + ' รายการ · ' + fmt(x.totalPcs) + ' ชิ้น') +
+        ' · รับคืน ' + esc(thaiDate(x.returnDate)) + ' · ผู้รับคืน ' + esc(x.receiverName) + '</div>' +
+        (info.length ? '<div class="info">' + info.join('<br>') + '</div>' : '') +
+        '<div class="edit"><select class="inbSel">' + AST_KEYS.map(k => '<option value="' + k + '"' + (k === x.status ? ' selected' : '') + '>' + esc(AST[k].label) + '</option>').join('') + '</select>' +
+        '<div class="fields"></div></div>' +
+        '<div class="acts"><button class="btn btn-primary btn-sm inbSave">บันทึกสถานะ</button>' +
+        '<button class="btn btn-outline btn-sm inbPdf">PDF</button><button class="btn btn-ok btn-sm inbXls">Excel</button></div></div>';
+    }).join('');
+
+    $('#inbList').querySelectorAll('.inb').forEach(card => {
+      const x = INBOX.find(i => i.returnNo === card.dataset.no);
+      const sel = card.querySelector('.inbSel');
+      const fieldsBox = card.querySelector('.fields');
+      const drawFields = () => {
+        const s = AST[sel.value];
+        sel.style.color = s.color; sel.style.fontWeight = '700'; sel.style.background = s.bg;
+        fieldsBox.innerHTML = s.fields.map(f => '<div><label class="f" style="margin-top:0">' + esc(f[1]) + ' <span class="req">*</span></label>' +
+          '<input type="' + f[2] + '" data-f="' + f[0] + '" value="' + esc(x[f[0]] || '') + '"></div>').join('');
+      };
+      sel.onchange = drawFields;
+      drawFields();
+      card.querySelector('.inbSave').onclick = async () => {
+        const st = sel.value, vals = {};
+        for (const f of AST[st].fields) {
+          const v = fieldsBox.querySelector('[data-f="' + f[0] + '"]').value.trim();
+          if (!v) return toast('กรุณากรอก' + f[1], 'err');
+          vals[f[0]] = v;
+        }
+        showLoading('กำลังบันทึกสถานะ…');
+        try {
+          const upd = await call('setAdminStatus', PIN, x.returnNo, st, vals);
+          const i = INBOX.findIndex(o => o.returnNo === x.returnNo);
+          if (i >= 0) INBOX[i] = upd;
+          lastPending = INBOX.filter(o => o.status === 'PENDING').length;
+          $('#nBadge').textContent = lastPending;
+          $('#nBadge').classList.toggle('hidden', !lastPending);
+          hideLoading(); toast('บันทึกสถานะแล้ว', 'ok'); renderInbox();
+        } catch (e) { errorBox(e); }
+      };
+      card.querySelector('.inbPdf').onclick = () => downloadDoc('buildPdf', x.returnNo);
+      card.querySelector('.inbXls').onclick = () => downloadDoc('buildXlsx', x.returnNo);
+    });
+  }
+
   /* ---------------- admin / import ---------------- */
   const IMPORT_DEF = {
     STORES: {
@@ -1562,11 +1727,8 @@
     const p = $('#pin').value.trim();
     if (!p) return;
     const enter = () => {
-      PIN = p;
       hideLoading();
-      $('#pinCard').classList.add('hidden');
-      $('#adminCard').classList.remove('hidden');
-      renderImportList();
+      enableAdmin(p);
     };
     // ตรวจ PIN ในเครื่องทันที (ไม่ต้องรอเซิร์ฟเวอร์) — ตอนนำเข้าเซิร์ฟเวอร์จะตรวจซ้ำอีกครั้ง
     try {
