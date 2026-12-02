@@ -225,6 +225,12 @@
   .lock-hint{font-size:12.5px;color:var(--warn);background:var(--warnbg);border-radius:6px;padding:6px 8px}
   table.ed .num-in{text-align:right}
   table.ed tfoot td{position:sticky;bottom:0;background:var(--navy);color:#fff;font-weight:700;padding:9px 6px}
+  .ocr-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  .ocr-info{font-size:13px;background:#EAF3FC;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px}
+  .ocr-info b{color:var(--navy)}
+  .doc-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:8px;margin-bottom:10px}
+  .doc-photos img{width:100%;border:1px solid var(--line);border-radius:8px;cursor:zoom-in}
+  .ocr-src{font-size:11.5px;color:#7a5a00;background:#FFF6D6;border-radius:4px;padding:1px 5px;display:inline-block;margin-top:2px}
   .x-del{border:0;background:#FDECEA;color:var(--err);width:28px;height:28px;border-radius:6px;cursor:pointer;font-size:16px;line-height:1}
   #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
   .toast{background:var(--navy);color:#fff;padding:10px 16px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.2);font-size:14px;max-width:90vw}
@@ -1691,7 +1697,7 @@
     try {
       const lines = await call('getReturnLines', PIN, x.returnNo);
       hideLoading();
-      ED = { returnNo: x.returnNo, x: x, items: lines };
+      ED = { returnNo: x.returnNo, x: x, items: lines, ocrInfo: '', photos: null, showPhotos: false };
       renderLineEditor();
     } catch (e) { errorBox(e); }
   }
@@ -1722,11 +1728,13 @@
     const x = ED.x;
     const rows = ED.items.map((it, i) => '<tr class="' + (it.manual ? 'manual' : '') + (it.checked ? ' chk' : '') + '">' +
       '<td class="c-no">' + (i + 1) + '</td>' +
-      '<td class="c-code">' + (it.manual ? '<span class="chip warn">กรอกเอง</span>' : esc(it.code)) + '</td>' +
+      '<td class="c-code">' + (it.manual ? '<span class="chip warn">กรอกเอง</span>' : esc(it.code)) +
+        (it.barcode ? '<div class="small muted">' + esc(it.barcode) + '</div>' : '') + '</td>' +
       '<td>' + (it.manual
         ? '<input type="text" data-i="' + i + '" class="edDesc" placeholder="ชื่อสินค้า *" value="' + esc(it.desc) + '">' +
           '<input type="text" data-i="' + i + '" class="edSize" style="margin-top:3px" placeholder="ขนาด / สี" value="' + esc([it.size, it.color ? 'สี' + it.color : ''].filter(Boolean).join(' ')) + '">'
-        : '<div style="font-weight:600">' + esc(it.desc) + '</div><div class="small muted"><span class="edBreak" data-i="' + i + '">' + esc(edBreak(it)) + '</span></div>') + '</td>' +
+        : '<div style="font-weight:600">' + esc(it.desc) + '</div><div class="small muted"><span class="edBreak" data-i="' + i + '">' + esc(edBreak(it)) + '</span></div>' +
+          (it.ocrDesc ? '<div class="ocr-src">ในเอกสาร: ' + esc(it.ocrDesc) + '</div>' : '')) + '</td>' +
       '<td class="c-note">' + edNoteHtml(i, it.note) + '</td>' +
       '<td class="c-qty"><input type="number" inputmode="numeric" min="0" data-i="' + i + '" class="edQty num-in" value="' + (Number(it.total) || '') + '"></td>' +
       '<td class="c-price"><input type="number" inputmode="decimal" min="0" step="0.01" data-i="' + i + '" class="edPrice num-in" value="' + (Number(it.unitPrice) || '') + '" placeholder="0.00"></td>' +
@@ -1743,6 +1751,10 @@
       title: 'แก้ไขรายการ · ' + x.returnNo,
       wide: true,
       body: '<div class="small muted" style="margin-bottom:8px"><b>' + esc(x.storeCode) + '</b> · ' + esc(x.storeName) + '</div>' +
+        (x.docPhotoCount ? '<div class="ocr-bar"><button class="btn btn-primary btn-sm" id="edOcr">📄 อ่านรายการจากรูปเอกสาร</button>' +
+          '<button class="btn btn-ghost btn-sm" id="edPhotos">' + (ED.showPhotos ? 'ซ่อนรูปเอกสาร' : '🖼 ดูรูปเอกสาร (' + x.docPhotoCount + ')') + '</button></div>' : '') +
+        (ED.ocrInfo ? '<div class="ocr-info">' + ED.ocrInfo + '</div>' : '') +
+        (ED.showPhotos && ED.photos ? '<div class="doc-photos">' + ED.photos.map((u, k) => '<img src="' + u + '" data-k="' + k + '" alt="เอกสาร">').join('') + '</div>' : '') +
         '<div class="searchbar" style="margin-bottom:6px"><input type="search" id="edQ" placeholder="+ เพิ่มสินค้า: สแกน/พิมพ์ บาร์โค้ด ชื่อ หรือรหัสสินค้า"></div>' +
         '<div id="edRes" class="results"></div>' +
         '<button class="btn btn-outline btn-sm" id="edManual" style="margin-bottom:10px">+ เพิ่มรายการกรอกเอง</button>' +
@@ -1820,7 +1832,62 @@
       const f = lookupBarcode($('#edQ').value.trim());
       if (f) addProd(f); else search();
     });
+    if ($('#edOcr')) $('#edOcr').onclick = runOcr;
+    if ($('#edPhotos')) $('#edPhotos').onclick = toggleDocPhotos;
+    body.querySelectorAll('.doc-photos img').forEach(img => img.onclick = () => {
+      const w = window.open(); if (w) { w.document.write('<img src="' + img.src + '" style="max-width:100%">'); w.document.close(); }
+    });
     upSum();
+  }
+  async function toggleDocPhotos() {
+    if (ED.showPhotos) { ED.showPhotos = false; renderLineEditor(); return; }
+    if (!ED.photos) {
+      showLoading('กำลังโหลดรูปเอกสาร…');
+      try { ED.photos = await call('getDocPhotos', PIN, ED.returnNo); hideLoading(); } catch (e) { return errorBox(e); }
+    }
+    ED.showPhotos = true;
+    renderLineEditor();
+  }
+  function reasonToNote(r) {
+    r = String(r || '');
+    if (/หมดอายุ|expire/i.test(r)) return 'หมดอายุ';
+    if (/ชำรุด|แตก|เสีย|รั่ว|บุบ|damage/i.test(r)) return 'ชำรุด';
+    return r ? 'อื่นๆ: ' + r.slice(0, 40) : '';
+  }
+  async function runOcr() {
+    showLoading('กำลังอ่านเอกสาร (OCR)… อาจใช้เวลา 10–30 วินาที');
+    let res;
+    try { res = await call('ocrReturnDoc', PIN, ED.returnNo); hideLoading(); } catch (e) { return errorBox(e); }
+    const note = reasonToNote(res.reason);
+    const have = new Set(ED.items.map(it => it.barcode).filter(Boolean));
+    let found = 0, miss = 0, skip = 0, guess = 0;
+    res.items.forEach(o => {
+      if (have.has(o.barcode)) { skip++; return; }
+      have.add(o.barcode);
+      if (o.qtyGuess) guess++;
+      const f = M ? lookupBarcode(o.barcode) : null;
+      if (f) {
+        found++;
+        ED.items.push({ code: f.code, barcode: o.barcode, desc: f.desc, size: '', color: '', src: 'OCR·' + f.src, uic: f.uic, uis: f.uis,
+          total: o.qty, note: note, unitPrice: 0, manual: false, checked: false, ocrDesc: o.desc });
+      } else {
+        miss++;
+        ED.items.push({ code: '', barcode: o.barcode, desc: o.desc || ('ไม่พบในระบบ ' + o.barcode), size: '', color: '', src: 'กรอกเอง',
+          uic: '', uis: '', total: o.qty, note: note, unitPrice: 0, manual: true, checked: false });
+      }
+    });
+    const parts = ['อ่านได้ <b>' + res.items.length + '</b> บรรทัด จาก ' + res.pages + ' รูป',
+      'เจอในระบบ <b>' + found + '</b>', 'ไม่พบ (เป็นแถวกรอกเอง) <b>' + miss + '</b>'];
+    if (skip) parts.push('ซ้ำกับที่มีอยู่ ' + skip);
+    let info = parts.join(' · ');
+    if (res.docNo || res.docDate) info += '<br>เอกสารร้าน: ' + esc(res.docNo || '-') + (res.docDate ? ' · วันที่ ' + esc(res.docDate) : '');
+    if (res.reason) info += '<br>เหตุผล: ' + esc(res.reason) + (note ? ' → หมายเหตุ “' + esc(note) + '”' : '');
+    if (guess) info += '<br><span style="color:var(--warn)">อ่านจำนวนไม่ได้ ' + guess + ' บรรทัด (ใส่ 1 ไว้ก่อน) — กรุณาตรวจ</span>';
+    if (!res.items.length) info = '<span style="color:var(--err)">อ่านบาร์โค้ดจากรูปไม่ได้ — ลองถ่ายรูปเอกสารใหม่ให้ตรง ชัด ไม่มีเงา หรือเพิ่มรายการเอง</span>';
+    info += '<br><span class="muted">ตรวจกับรูปเอกสาร แก้ไขให้ถูกต้อง แล้วติ๊ก “ตรวจนับแล้ว” ก่อนบันทึก</span>';
+    ED.ocrInfo = info;
+    renderLineEditor();
+    toast('อ่านเอกสารแล้ว ' + res.items.length + ' บรรทัด', res.items.length ? 'ok' : 'err');
   }
   async function saveLineEditor() {
     for (let i = 0; i < ED.items.length; i++) {
