@@ -235,6 +235,10 @@
   .doc-photos img{width:100%;border:1px solid var(--line);border-radius:8px;cursor:zoom-in}
   .ocr-src{font-size:11.5px;color:#7a5a00;background:#FFF6D6;border-radius:4px;padding:1px 5px;display:inline-block;margin-top:2px}
   .x-del{border:0;background:#FDECEA;color:var(--err);width:28px;height:28px;border-radius:6px;cursor:pointer;font-size:16px;line-height:1}
+  .ver-chip{border:0;background:rgba(255,255,255,.18);color:#fff;font:inherit;font-size:11.5px;padding:1px 8px;border-radius:10px;cursor:pointer;margin-top:3px}
+  .ver-chip:hover{background:rgba(255,255,255,.3)}
+  .ver-warn{display:inline-block;margin-left:6px;font-size:11.5px;background:#FFE08A;color:#5a3d00;padding:1px 8px;border-radius:10px;font-weight:600}
+  .chg h4{margin:12px 0 4px;color:var(--navy)} .chg ul{margin:0;padding-left:20px} .chg li{margin:2px 0}
   #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
   .toast{background:var(--navy);color:#fff;padding:10px 16px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.2);font-size:14px;max-width:90vw}
   .toast.err{background:var(--err)} .toast.ok{background:var(--ok)}
@@ -252,6 +256,7 @@
       <div class="t1">ระบบรับคืนของเสียร้านค้า</div>
       <div class="t2" id="coName">TM UNITRADE</div>
       <div class="t2" id="coAddr" style="font-size:11.5px;opacity:.8"></div>
+      <div class="t2"><button id="appVer" class="ver-chip" title="ดูรายการอัปเดต"></button><span id="verWarn" class="ver-warn hidden"></span></div>
     </div>
   </div>
   <nav class="tabs">
@@ -380,6 +385,27 @@
 
   /* ใส่ URL ของ Web app (/exec) เมื่อนำหน้านี้ไปโฮสต์นอก Apps Script เช่น GitHub Pages (เพื่อเปิดกล้องสแกนสดได้) */
   const API_URL = 'https://script.google.com/macros/s/AKfycbxLzbzb_JtnwJMxfOOQkD3K8GEhuXVilcD5XOTsvMbaj0rf9FfJI9GidW0LH26xYArdQA/exec'; // ใช้เมื่อเปิดนอก Apps Script (GitHub) — ใน Apps Script ระบบไม่ใช้ค่านี้
+  /* ===== เวอร์ชัน — เปลี่ยนทุกครั้งที่แก้ไข (ต้องตรงกับ CFG.VERSION ใน Code.gs) ===== */
+  const APP_VERSION = '1.15';
+  const APP_DATE = '2026-12-02';
+  const CHANGELOG = [
+    ['1.15', '2026-12-02', ['แสดงเลขเวอร์ชันบนหัวเว็บ + รายการอัปเดต', 'เตือนเมื่อหน้าเว็บกับ Apps Script เป็นคนละเวอร์ชัน']],
+    ['1.14', '2026-12-02', ['ใบคืนจากระบบร้านค้า: แตะกล่องรูปเพื่อแนบรูปได้ทันที', 'ย้ายปุ่มส่งเอกสาร / ส่งรายงานมาไว้ในกล่อง']],
+    ['1.13', '2026-12-02', ['แอดมิน: อ่านรายการจากรูปเอกสารร้านค้า (OCR) + ดูรูปเอกสารเทียบ']],
+    ['1.12', '2026-12-02', ['ติ๊ก “ตรวจนับแล้ว” ทุกรายการ — ถ้ายังไม่ครบเปลี่ยนสถานะไม่ได้']],
+    ['1.11', '2026-12-02', ['หน้าแก้ไขรายการเป็นตารางสรุปที่แก้ไขได้']],
+    ['1.10', '2026-12-02', ['แอดมิน: แก้ไขจำนวน / เพิ่ม-ลบรายการ / ราคาชดเชยต่อชิ้น / รวมราคาชดเชย', 'Excel มีคอลัมน์ราคาชดเชย']],
+    ['1.9', '2026-12-02', ['ระบบแจ้งเตือนแอดมิน 5 สถานะ พร้อมช่องวันที่/เลขที่บิล ใบลดหนี้ วางบิล', 'แสดงที่อยู่บริษัทบนหัวเว็บ']],
+    ['1.8', '2026-12-02', ['ไฟล์หน้าเว็บไฟล์เดียวใช้ได้ทั้ง GitHub และ Apps Script']],
+    ['1.7', '2026-12-02', ['จอสแกนเล็กลงและอยู่ด้านบน มีกรอบเล็ง']],
+    ['1.6', '2026-12-02', ['กรอกจำนวนเฉพาะชิ้น ระบบแตกลัง/แพ็คให้เอง', 'หมายเหตุแบบเลือก (หมดอายุ / ชำรุด / อื่นๆ ระบุ) บังคับเลือก']],
+    ['1.5', '2026-12-02', ['เปิดจาก LINE แล้วเด้งไป Chrome', 'กล้องสแกนสำรอง 2 วิธี + บอกสาเหตุเมื่อเปิดกล้องไม่ได้']],
+    ['1.4', '2026-12-02', ['หน้าเว็บบน GitHub Pages เรียก Apps Script เป็น API']],
+    ['1.3', '2026-12-01', ['ลองใหม่อัตโนมัติเมื่อ Google ขัดข้อง + แคชข้อมูลสินค้า', 'ตรวจ PIN ในเครื่องทันที']],
+    ['1.2', '2026-12-01', ['นำเข้าไฟล์ Huasuer / E-GRN (.xlsb) / Price Structure / ร้านค้า อัตโนมัติ']],
+    ['1.1', '2026-12-01', ['แก้หน้าเว็บค้าง / ปุ่มกดไม่ได้ใน Apps Script']],
+    ['1.0', '2026-12-01', ['เปิดใช้ระบบรับคืนของเสียร้านค้า']]
+  ];
   const IN_GAS = !!(window.google && google.script && google.script.run);
   function call(fn, ...args) {
     const p = new Promise((resolve, reject) => {
@@ -609,6 +635,13 @@
     try {
       BOOT = (await call('getBoot')) || { counts: {} };
       if (BOOT.company && BOOT.company.name) $('#coName').textContent = BOOT.company.name;
+      if (BOOT.version && String(BOOT.version) !== APP_VERSION) {
+        $('#verWarn').textContent = 'Apps Script เป็น v' + BOOT.version + ' — ต้อง Deploy ให้ตรงกัน';
+        $('#verWarn').classList.remove('hidden');
+      } else if (!BOOT.version) {
+        $('#verWarn').textContent = 'Apps Script ยังเป็นเวอร์ชันเก่า — ต้อง Deploy ใหม่';
+        $('#verWarn').classList.remove('hidden');
+      }
       if (BOOT.company) $('#coAddr').textContent = [BOOT.company.address, BOOT.company.phone ? 'Tel. ' + BOOT.company.phone : ''].filter(Boolean).join('  ');
       restoreAdmin();
     } catch (e) {
@@ -652,6 +685,13 @@
     $('#q').addEventListener('input', debounce(onSearchInput, 250));
     $('#btnCam').onclick = openScanner;
     $('#btnManual').onclick = () => openManualModal();
+    $('#appVer').textContent = 'เวอร์ชัน ' + APP_VERSION + ' · อัปเดต ' + thaiDate(APP_DATE);
+    $('#appVer').onclick = () => openModal({
+      title: 'รายการอัปเดต · เวอร์ชัน ' + APP_VERSION,
+      body: '<div class="chg">' + CHANGELOG.map(c => '<h4>v' + c[0] + ' <span class="small muted">' + thaiDate(c[1]) + '</span></h4><ul>' +
+        c[2].map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>').join('') + '</div>',
+      buttons: [{ label: 'ปิด', fn: closeModal }]
+    });
     $('#stepDoc').onclick = () => onDocStep('docs');
     $('#stepGoods').onclick = () => onDocStep('goods');
     $('#docSendBtn').onclick = () => onSendDoc();
