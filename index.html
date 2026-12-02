@@ -203,6 +203,23 @@
   .ed-amt{font-weight:700;color:var(--navy);text-align:right;padding:8px 4px}
   .ed-sum{position:sticky;bottom:0;background:var(--navy);color:#fff;border-radius:8px;padding:10px 12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-weight:600;margin-top:8px}
   .comp{font-weight:700;color:#0B6B3A}
+  .ed-wrap{overflow:auto;border:1px solid var(--line);border-radius:8px;max-height:60vh}
+  table.ed{width:100%;border-collapse:collapse;font-size:13.5px;min-width:760px}
+  table.ed th{position:sticky;top:0;z-index:1;background:var(--navy);color:#fff;font-weight:600;padding:7px 6px;text-align:left;white-space:nowrap}
+  table.ed td{padding:5px 6px;border-bottom:1px solid #E5EEF7;vertical-align:middle}
+  table.ed tbody tr:nth-child(even) td{background:#F7FAFD}
+  table.ed tbody tr.manual td:first-child{box-shadow:inset 4px 0 0 #E0A23B}
+  table.ed input,table.ed select{padding:5px 6px;font-size:13.5px;border-radius:6px}
+  table.ed .c-no{width:32px;text-align:center;color:var(--muted)}
+  table.ed .c-code{width:92px;font-size:12.5px}
+  table.ed .c-note{width:150px}
+  table.ed .c-qty{width:86px}
+  table.ed .c-price{width:104px}
+  table.ed .c-amt{width:104px;text-align:right;font-weight:700;color:var(--navy);white-space:nowrap}
+  table.ed .c-del{width:40px;text-align:center}
+  table.ed .num-in{text-align:right}
+  table.ed tfoot td{position:sticky;bottom:0;background:var(--navy);color:#fff;font-weight:700;padding:9px 6px}
+  .x-del{border:0;background:#FDECEA;color:var(--err);width:28px;height:28px;border-radius:6px;cursor:pointer;font-size:16px;line-height:1}
   #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
   .toast{background:var(--navy);color:#fff;padding:10px 16px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.2);font-size:14px;max-width:90vw}
   .toast.err{background:var(--err)} .toast.ok{background:var(--ok)}
@@ -1688,19 +1705,22 @@
   }
   function renderLineEditor() {
     const x = ED.x;
-    const rows = ED.items.map((it, i) => '<div class="ed-row' + (it.manual ? ' manual' : '') + '">' +
-      '<div class="ed-top"><div class="grow">' +
-      (it.manual
+    const rows = ED.items.map((it, i) => '<tr class="' + (it.manual ? 'manual' : '') + '">' +
+      '<td class="c-no">' + (i + 1) + '</td>' +
+      '<td class="c-code">' + (it.manual ? '<span class="chip warn">กรอกเอง</span>' : esc(it.code)) + '</td>' +
+      '<td>' + (it.manual
         ? '<input type="text" data-i="' + i + '" class="edDesc" placeholder="ชื่อสินค้า *" value="' + esc(it.desc) + '">' +
-          '<input type="text" data-i="' + i + '" class="edSize" style="margin-top:4px" placeholder="ขนาด / สี เช่น 70 กรัม สีชมพู" value="' + esc([it.size, it.color ? 'สี' + it.color : ''].filter(Boolean).join(' ')) + '">'
-        : '<div style="font-weight:600">' + (i + 1) + '. ' + esc(it.desc) + '</div><div class="small muted">' +
-          (it.code ? '<span class="chip">' + esc(it.code) + '</span>' : '') + (it.barcode ? '<span class="chip gray">' + esc(it.barcode) + '</span>' : '') +
-          '<span class="edBreak" data-i="' + i + '">' + esc(edBreak(it)) + '</span></div>') +
-      '</div><button class="btn btn-danger btn-sm edDel" data-i="' + i + '">ลบ</button></div>' +
-      '<div style="margin-top:6px">' + edNoteHtml(i, it.note) + '</div>' +
-      '<div class="ed-grid"><div><label>จำนวน (ชิ้น)</label><input type="number" inputmode="numeric" min="0" data-i="' + i + '" class="edQty" value="' + (Number(it.total) || '') + '"></div>' +
-      '<div><label>ราคาชดเชย/ชิ้น (฿)</label><input type="number" inputmode="decimal" min="0" step="0.01" data-i="' + i + '" class="edPrice" value="' + (Number(it.unitPrice) || '') + '" placeholder="0.00"></div>' +
-      '<div class="ed-amt" data-amt="' + i + '">฿' + money((Number(it.total) || 0) * (Number(it.unitPrice) || 0)) + '</div></div></div>').join('');
+          '<input type="text" data-i="' + i + '" class="edSize" style="margin-top:3px" placeholder="ขนาด / สี" value="' + esc([it.size, it.color ? 'สี' + it.color : ''].filter(Boolean).join(' ')) + '">'
+        : '<div style="font-weight:600">' + esc(it.desc) + '</div><div class="small muted"><span class="edBreak" data-i="' + i + '">' + esc(edBreak(it)) + '</span></div>') + '</td>' +
+      '<td class="c-note">' + edNoteHtml(i, it.note) + '</td>' +
+      '<td class="c-qty"><input type="number" inputmode="numeric" min="0" data-i="' + i + '" class="edQty num-in" value="' + (Number(it.total) || '') + '"></td>' +
+      '<td class="c-price"><input type="number" inputmode="decimal" min="0" step="0.01" data-i="' + i + '" class="edPrice num-in" value="' + (Number(it.unitPrice) || '') + '" placeholder="0.00"></td>' +
+      '<td class="c-amt" data-amt="' + i + '">' + money((Number(it.total) || 0) * (Number(it.unitPrice) || 0)) + '</td>' +
+      '<td class="c-del"><button class="x-del edDel" data-i="' + i + '" title="ลบ">×</button></td></tr>').join('');
+    const table = '<div class="ed-wrap"><table class="ed"><thead><tr><th class="c-no">#</th><th>รหัสสินค้า</th><th>รายการสินค้า</th><th>หมายเหตุ</th>' +
+      '<th style="text-align:right">จำนวน (ชิ้น)</th><th style="text-align:right">ราคา/ชิ้น (฿)</th><th style="text-align:right">รวม (฿)</th><th></th></tr></thead>' +
+      '<tbody>' + (rows || '<tr><td colspan="8" class="center muted" style="padding:16px">ยังไม่มีรายการ — เพิ่มสินค้าจากช่องด้านบน</td></tr>') + '</tbody>' +
+      '<tfoot><tr><td colspan="4" id="edSumL"></td><td style="text-align:right" id="edSumPcs"></td><td style="text-align:right">รวมชดเชย</td><td style="text-align:right" id="edSumR"></td><td></td></tr></tfoot></table></div>';
     openModal({
       title: 'แก้ไขรายการ · ' + x.returnNo,
       wide: true,
@@ -1708,25 +1728,25 @@
         '<div class="searchbar" style="margin-bottom:6px"><input type="search" id="edQ" placeholder="+ เพิ่มสินค้า: สแกน/พิมพ์ บาร์โค้ด ชื่อ หรือรหัสสินค้า"></div>' +
         '<div id="edRes" class="results"></div>' +
         '<button class="btn btn-outline btn-sm" id="edManual" style="margin-bottom:10px">+ เพิ่มรายการกรอกเอง</button>' +
-        (rows || '<div class="empty">ยังไม่มีรายการ — เพิ่มสินค้าจากช่องด้านบน</div>') +
-        '<div class="ed-sum"><span id="edSumL"></span><span>ราคาชดเชยรวม <span id="edSumR"></span></span></div>',
+        table,
       buttons: [{ label: 'ยกเลิก', cls: 'btn-ghost', fn: closeModal }, { label: 'บันทึกรายการ', fn: saveLineEditor }]
     });
     const body = $('#mBody');
     const upSum = () => {
       const t = edTotals();
-      $('#edSumL').textContent = ED.items.length + ' รายการ · ' + fmt(t.pcs) + ' ชิ้น';
+      $('#edSumL').textContent = 'รวม ' + ED.items.length + ' รายการ';
+      $('#edSumPcs').textContent = fmt(t.pcs);
       $('#edSumR').textContent = '฿' + money(t.amt);
     };
     body.querySelectorAll('.edQty').forEach(el => el.oninput = () => {
       const i = +el.dataset.i; ED.items[i].total = Math.max(0, parseInt(el.value) || 0);
-      body.querySelector('[data-amt="' + i + '"]').textContent = '฿' + money(ED.items[i].total * (Number(ED.items[i].unitPrice) || 0));
+      body.querySelector('[data-amt="' + i + '"]').textContent = money(ED.items[i].total * (Number(ED.items[i].unitPrice) || 0));
       const br = body.querySelector('.edBreak[data-i="' + i + '"]'); if (br) br.textContent = edBreak(ED.items[i]);
       upSum();
     });
     body.querySelectorAll('.edPrice').forEach(el => el.oninput = () => {
       const i = +el.dataset.i; ED.items[i].unitPrice = Math.max(0, Number(el.value) || 0);
-      body.querySelector('[data-amt="' + i + '"]').textContent = '฿' + money((Number(ED.items[i].total) || 0) * ED.items[i].unitPrice);
+      body.querySelector('[data-amt="' + i + '"]').textContent = money((Number(ED.items[i].total) || 0) * ED.items[i].unitPrice);
       upSum();
     });
     body.querySelectorAll('.edNote').forEach(el => el.onchange = () => {
