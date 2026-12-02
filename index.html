@@ -108,6 +108,9 @@
   .doc-step{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--sky)}
   .doc-step .grow{flex:1} .tick{font-weight:700}
   .tick.ok{color:var(--ok)} .tick.no{color:var(--muted)}
+  .doc-step.tap{cursor:pointer;transition:background .15s}
+  .doc-step.tap:hover{background:var(--sky2)}
+  .doc-step .tap-go{font-size:13px;font-weight:600;color:var(--blue);white-space:nowrap}
 
   .actionbar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:15;box-shadow:0 -2px 10px rgba(20,60,110,.08)}
   .actionbar .inner{max-width:900px;margin:0 auto;display:flex;gap:8px}
@@ -298,10 +301,14 @@
         </div>
 
         <div id="modeDoc" class="hidden">
-          <p class="hint">ใช้กรณีร้านค้าพิมพ์ใบคืนสินค้าจากระบบของร้านเอง — กด <b>ส่งเอกสาร</b> แล้วแนบรูป 2 ขั้น</p>
+          <p class="hint">ใช้กรณีร้านค้าพิมพ์ใบคืนสินค้าจากระบบของร้านเอง — แตะที่หัวข้อด้านล่างเพื่อถ่าย/แนบรูป</p>
           <div class="doc-steps">
-            <div class="doc-step"><span class="tick" id="tkDoc">○</span><div class="grow">รูปถ่ายเอกสารร้านค้า<div class="small muted" id="cntDoc">ยังไม่มีรูป</div></div></div>
-            <div class="doc-step"><span class="tick" id="tkGoods">○</span><div class="grow">รูปถ่ายสินค้าเสีย<div class="small muted" id="cntGoods">ยังไม่มีรูป</div></div></div>
+            <div class="doc-step tap" id="stepDoc"><span class="tick" id="tkDoc">○</span><div class="grow">1. รูปถ่ายเอกสารร้านค้า<div class="small muted" id="cntDoc">ยังไม่มีรูป</div></div><span class="tap-go">📷 แนบรูป ›</span></div>
+            <div class="doc-step tap" id="stepGoods"><span class="tick" id="tkGoods">○</span><div class="grow">2. รูปถ่ายสินค้าเสีย<div class="small muted" id="cntGoods">ยังไม่มีรูป</div></div><span class="tap-go">📷 แนบรูป ›</span></div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+            <button class="btn btn-outline" id="docSendBtn">📷 ส่งเอกสาร</button>
+            <button class="btn btn-primary" id="docReportBtn">ส่งรายงาน (เซ็นชื่อ)</button>
           </div>
         </div>
       </div>
@@ -645,6 +652,10 @@
     $('#q').addEventListener('input', debounce(onSearchInput, 250));
     $('#btnCam').onclick = openScanner;
     $('#btnManual').onclick = () => openManualModal();
+    $('#stepDoc').onclick = () => onDocStep('docs');
+    $('#stepGoods').onclick = () => onDocStep('goods');
+    $('#docSendBtn').onclick = () => onSendDoc();
+    $('#docReportBtn').onclick = () => onSendReport();
     $('#btnNew').onclick = () => {
       S = newState();
       persist();
@@ -1233,6 +1244,16 @@
       onSave: doSaveDraft
     });
   }
+  function onDocStep(which) {
+    if (!S.store) return toast('กรุณาเลือกร้านค้าก่อน', 'err');
+    if (S.returnNo) return;
+    const docsStep = next => openPhotoModal({ title: 'รูปถ่ายเอกสารร้านค้า', list: 'docs', saveLabel: 'บันทึก', step: [1, 0],
+      hint: 'ถ่ายรูปใบคืนสินค้าที่ร้านค้าพิมพ์จากระบบของร้าน (ให้เห็นรายการชัดเจน ไม่เอียง ไม่มีเงา)', onSave: next });
+    const goodsStep = next => openPhotoModal({ title: 'รูปถ่ายสินค้าเสีย', list: 'goods', saveLabel: 'บันทึก', step: [1, 1],
+      hint: 'แนบรูปถ่ายสินค้าเสียอย่างน้อย 1 รูป', onSave: next });
+    if (which === 'docs') docsStep(() => S.goods.length ? doSaveDraft() : goodsStep(doSaveDraft));
+    else goodsStep(() => S.docs.length ? doSaveDraft() : docsStep(doSaveDraft));
+  }
   function onSendDoc() {
     if (!S.store) return toast('กรุณาเลือกร้านค้าก่อน', 'err');
     openPhotoModal({
@@ -1503,7 +1524,7 @@
   function renderActionBar(tab) {
     const bar = $('#actionbar'),
       inner = $('#actionInner');
-    if (tab !== 'ret' || S.returnNo) {
+    if (tab !== 'ret' || S.returnNo || S.mode === 'DOC') {
       bar.classList.add('hidden');
       return;
     }
