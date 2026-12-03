@@ -390,9 +390,10 @@
   /* ใส่ URL ของ Web app (/exec) เมื่อนำหน้านี้ไปโฮสต์นอก Apps Script เช่น GitHub Pages (เพื่อเปิดกล้องสแกนสดได้) */
   const API_URL = 'https://script.google.com/macros/s/AKfycbxLzbzb_JtnwJMxfOOQkD3K8GEhuXVilcD5XOTsvMbaj0rf9FfJI9GidW0LH26xYArdQA/exec'; // ใช้เมื่อเปิดนอก Apps Script (GitHub) — ใน Apps Script ระบบไม่ใช้ค่านี้
   /* ===== เวอร์ชัน — เปลี่ยนทุกครั้งที่แก้ไข (ต้องตรงกับ CFG.VERSION ใน Code.gs) ===== */
-  const APP_VERSION = '1.16';
+  const APP_VERSION = '1.17';
   const APP_DATE = '2026-12-03';
   const CHANGELOG = [
+    ['1.17', '2026-12-03', ['เมื่อหาบาร์โค้ดไม่เจอ แสดงจำนวนบาร์โค้ด Huasuer / E-GRN ในระบบ และเตือนถ้า E-GRN ยังนำเข้าไม่ครบ', 'แอดมิน: การ์ด E-GRN แสดงจำนวนที่ควรมี']],
     ['1.16', '2026-12-03', ['เลือกชื่อพนักงานขายครั้งแรก (จำไว้ในเครื่อง) — ค้นหาร้านเฉพาะร้านของตัวเอง', 'นำเข้า Outlet Master (Outlet Code / Outlet Name / Salesman Name) — ร้านเดียวมีได้หลายพนักงาน', 'ทุกใบรับคืนบันทึกชื่อพนักงาน แสดงใน PDF / Excel / หน้าแอดมิน', 'ประวัติแสดงเฉพาะของตัวเอง (แอดมินเห็นทั้งหมด กรองตามพนักงานได้)']],
     ['1.15', '2026-12-02', ['แสดงเลขเวอร์ชันบนหัวเว็บ + รายการอัปเดต', 'เตือนเมื่อหน้าเว็บกับ Apps Script เป็นคนละเวอร์ชัน']],
     ['1.14', '2026-12-02', ['ใบคืนจากระบบร้านค้า: แตะกล่องรูปเพื่อแนบรูปได้ทันที', 'ย้ายปุ่มส่งเอกสาร / ส่งรายงานมาไว้ในกล่อง']],
@@ -878,7 +879,7 @@
     if (exact) list = [exact].concat(list.filter(p => p.code !== exact.code));
     if (!list.length) {
       const isNum = /^\d{6,}$/.test(normCode(q));
-      box.innerHTML = "<div class=\"notfound\">ไม่พบสินค้า “" + esc(q) + "” " + (isNum ? 'ในบาร์โค้ด Huasuer / EGRN' : '') + "\n      <div style=\"margin-top:8px\"><button class=\"btn btn-primary btn-sm\" id=\"nfAdd\">+ เพิ่มรายการกรอกเอง</button></div></div>";
+      box.innerHTML = "<div class=\"notfound\">ไม่พบสินค้า “" + esc(q) + "” " + (isNum ? 'ในบาร์โค้ด Huasuer / EGRN' : '') + (isNum ? dataHealthHtml() : '') + "\n      <div style=\"margin-top:8px\"><button class=\"btn btn-primary btn-sm\" id=\"nfAdd\">+ เพิ่มรายการกรอกเอง</button></div></div>";
       $('#nfAdd').onclick = () => openManualModal(null, isNum ? {
         barcode: normCode(q)
       } : {
@@ -893,6 +894,13 @@
       $('#q').value = '';
       openQtyModal(p);
     });
+  }
+  function dataHealthHtml() {
+    if (!M) return '';
+    const nH = Object.keys(M.hua).length, nE = Object.keys(M.egrn).length;
+    let s = '<div class="small" style="margin-top:6px">ข้อมูลบาร์โค้ดในระบบ: Huasuer <b>' + fmt(nH) + '</b> · E-GRN <b>' + fmt(nE) + '</b></div>';
+    if (nE < 10000) s += '<div class="small" style="margin-top:4px;color:var(--err);font-weight:600">⚠ ข้อมูล E-GRN ยังไม่ครบ (ควรมีประมาณ 13,000+ บาร์โค้ด) — แจ้งแอดมินให้นำเข้าไฟล์ E-GRN HPC และ UBF ใหม่</div>';
+    return s;
   }
   function unitsText(p) {
     const a = [];
@@ -2112,7 +2120,7 @@
       }]
     },
     EGRN: {
-      label: 'E-GRN (HPC / UBF … นำเข้าทีละไฟล์)',
+      label: 'E-GRN (HPC + UBF นำเข้าทีละไฟล์ · ครบทั้ง 2 ไฟล์ควรมีประมาณ 27,800 แถว)',
       fields: [{
         k: 'Barcode',
         label: 'Barcode',
