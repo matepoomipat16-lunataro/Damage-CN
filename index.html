@@ -256,7 +256,7 @@
       <div class="t1">ระบบรับคืนของเสียร้านค้า</div>
       <div class="t2" id="coName">TM UNITRADE</div>
       <div class="t2" id="coAddr" style="font-size:11.5px;opacity:.8"></div>
-      <div class="t2"><button id="appVer" class="ver-chip" title="ดูรายการอัปเดต"></button><span id="verWarn" class="ver-warn hidden"></span></div>
+      <div class="t2"><button id="userChip" class="ver-chip" title="เปลี่ยนชื่อพนักงาน">👤 เลือกชื่อพนักงาน</button> <button id="appVer" class="ver-chip" title="ดูรายการอัปเดต"></button><span id="verWarn" class="ver-warn hidden"></span></div>
     </div>
   </div>
   <nav class="tabs">
@@ -275,6 +275,7 @@
         <div class="card-h"><span class="step">1</span> ร้านค้า</div>
         <div id="storePick">
           <input type="search" id="storeQ" placeholder="ค้นหารหัสร้าน / ชื่อร้าน" autocomplete="off">
+          <label class="small muted" style="display:flex;align-items:center;gap:6px;margin-top:6px;cursor:pointer"><input type="checkbox" id="storeAll"> แสดงร้านทั้งหมด (ไม่เฉพาะร้านของฉัน)</label>
           <div id="storeRes" class="dropdown hidden"></div>
         </div>
         <div id="storeSel" class="store-sel hidden">
@@ -339,6 +340,8 @@
     <div class="card">
       <div class="card-h">ประวัติการรับคืน <button class="btn btn-ghost btn-sm" id="btnHistReload" style="margin-left:auto">รีเฟรช</button></div>
       <input type="search" id="histQ" placeholder="ค้นหาเลขที่รับคืน / รหัสร้าน / ชื่อร้าน">
+      <select id="histSm" class="hidden" style="margin-top:6px"></select>
+      <div class="small muted" id="histWho" style="margin-top:6px"></div>
       <div id="histList" style="margin-top:10px"></div>
     </div>
   </section>
@@ -348,6 +351,7 @@
     <div class="card">
       <div class="card-h">ใบรับคืนเข้าระบบ (แอดมิน) <button class="btn btn-ghost btn-sm" id="btnInboxReload" style="margin-left:auto">รีเฟรช</button></div>
       <input type="search" id="inbQ" placeholder="ค้นหาเลขที่รับคืน / รหัสร้าน / ชื่อร้าน / เลขที่บิล">
+      <select id="inbSm" style="margin-top:6px"></select>
       <div class="st-chips" id="inbChips"></div>
       <div id="inbList"></div>
     </div>
@@ -386,9 +390,10 @@
   /* ใส่ URL ของ Web app (/exec) เมื่อนำหน้านี้ไปโฮสต์นอก Apps Script เช่น GitHub Pages (เพื่อเปิดกล้องสแกนสดได้) */
   const API_URL = 'https://script.google.com/macros/s/AKfycbxLzbzb_JtnwJMxfOOQkD3K8GEhuXVilcD5XOTsvMbaj0rf9FfJI9GidW0LH26xYArdQA/exec'; // ใช้เมื่อเปิดนอก Apps Script (GitHub) — ใน Apps Script ระบบไม่ใช้ค่านี้
   /* ===== เวอร์ชัน — เปลี่ยนทุกครั้งที่แก้ไข (ต้องตรงกับ CFG.VERSION ใน Code.gs) ===== */
-  const APP_VERSION = '1.15';
-  const APP_DATE = '2026-12-02';
+  const APP_VERSION = '1.16';
+  const APP_DATE = '2026-12-03';
   const CHANGELOG = [
+    ['1.16', '2026-12-03', ['เลือกชื่อพนักงานขายครั้งแรก (จำไว้ในเครื่อง) — ค้นหาร้านเฉพาะร้านของตัวเอง', 'นำเข้า Outlet Master (Outlet Code / Outlet Name / Salesman Name) — ร้านเดียวมีได้หลายพนักงาน', 'ทุกใบรับคืนบันทึกชื่อพนักงาน แสดงใน PDF / Excel / หน้าแอดมิน', 'ประวัติแสดงเฉพาะของตัวเอง (แอดมินเห็นทั้งหมด กรองตามพนักงานได้)']],
     ['1.15', '2026-12-02', ['แสดงเลขเวอร์ชันบนหัวเว็บ + รายการอัปเดต', 'เตือนเมื่อหน้าเว็บกับ Apps Script เป็นคนละเวอร์ชัน']],
     ['1.14', '2026-12-02', ['ใบคืนจากระบบร้านค้า: แตะกล่องรูปเพื่อแนบรูปได้ทันที', 'ย้ายปุ่มส่งเอกสาร / ส่งรายงานมาไว้ในกล่อง']],
     ['1.13', '2026-12-02', ['แอดมิน: อ่านรายการจากรูปเอกสารร้านค้า (OCR) + ดูรูปเอกสารเทียบ']],
@@ -660,7 +665,56 @@
     const raw = await call('getMasterData');
     M = typeof raw === 'string' ? JSON.parse(raw) : raw;
     buildIndex();
+    if (!USER && M.staff && M.staff.length) pickUser(true);
     $('#masterInfo').textContent = "ข้อมูลพร้อม · สินค้า " + fmt(Object.keys(M.products).length) + " · บาร์โค้ด Huasuer " + fmt(Object.keys(M.hua).length) + " · EGRN " + fmt(Object.keys(M.egrn).length) + " · ร้าน " + fmt(M.stores.length);
+  }
+
+  /* ---------------- ผู้ใช้ (พนักงานขาย) ---------------- */
+  let USER = null;
+  try { USER = JSON.parse(localStorage.getItem('tmu_user') || 'null'); } catch (e) { USER = null; }
+  function renderUserChip() {
+    $('#userChip').textContent = USER ? '👤 ' + USER.name + ' · เปลี่ยน' : '👤 เลือกชื่อพนักงาน';
+  }
+  function setUser(u) {
+    USER = u;
+    try { localStorage.setItem('tmu_user', JSON.stringify(u)); } catch (e) { /* ignore */ }
+    renderUserChip();
+    toast('ผู้ใช้: ' + u.name, 'ok');
+  }
+  function pickUser(first, after) {
+    const staff = (M && M.staff) || [];
+    openModal({
+      title: first ? 'ยินดีต้อนรับ — เลือกชื่อพนักงานของคุณ' : 'เลือกชื่อพนักงาน',
+      body: '<p class="hint">เลือกครั้งเดียว ระบบจะจำไว้ในเครื่องนี้ ใช้บันทึกในใบรับคืนและกรองร้านค้าของคุณ</p>' +
+        '<input type="search" id="upQ" placeholder="ค้นหาชื่อ / รหัสพนักงาน">' +
+        '<div id="upList" style="margin-top:8px;max-height:50vh;overflow:auto"></div>' +
+        '<details style="margin-top:10px"><summary class="small" style="cursor:pointer;color:var(--blue)">ไม่มีชื่อในรายการ</summary>' +
+        '<div style="display:flex;gap:6px;margin-top:6px"><input type="text" id="upName" placeholder="พิมพ์ชื่อ-นามสกุล"><button class="btn btn-primary btn-sm" id="upOk">ใช้ชื่อนี้</button></div></details>',
+      buttons: first ? [] : [{ label: 'ยกเลิก', cls: 'btn-ghost', fn: closeModal }]
+    });
+    const draw = () => {
+      const q = $('#upQ').value.trim().toLowerCase();
+      const list = staff.filter(s => !q || (s[0] + ' ' + s[1]).toLowerCase().indexOf(q) >= 0);
+      $('#upList').innerHTML = list.length ? list.map((s, i) => '<div class="res-item" data-i="' + i + '"><div class="grow"><div class="d">' + esc(s[1]) + '</div>' +
+        '<div class="small muted">รหัส ' + esc(s[0]) + (s[2] ? ' · โทร ' + esc(s[2]) : '') + ' · ' + fmt(s[3]) + ' ร้าน</div></div>' +
+        (USER && USER.code === s[0] ? '<span class="chip">ปัจจุบัน</span>' : '<span class="btn btn-primary btn-sm">เลือก</span>') + '</div>').join('')
+        : '<div class="small muted">' + (staff.length ? 'ไม่พบชื่อ' : 'ยังไม่มีรายชื่อพนักงาน — แอดมินต้องนำเข้าไฟล์ Outlet Master ก่อน') + '</div>';
+      $('#upList').querySelectorAll('.res-item').forEach(el => el.onclick = () => {
+        const s = list[+el.dataset.i];
+        setUser({ code: s[0], name: s[1], phone: s[2] || '' });
+        closeModal();
+        if (after) after();
+      });
+    };
+    $('#upQ').addEventListener('input', draw);
+    $('#upOk').onclick = () => {
+      const n = $('#upName').value.trim();
+      if (!n) return toast('กรุณาพิมพ์ชื่อ', 'err');
+      setUser({ code: n, name: n, phone: '' });
+      closeModal();
+      if (after) after();
+    };
+    draw();
   }
 
   /* ---------------- tabs ---------------- */
@@ -685,6 +739,11 @@
     $('#q').addEventListener('input', debounce(onSearchInput, 250));
     $('#btnCam').onclick = openScanner;
     $('#btnManual').onclick = () => openManualModal();
+    renderUserChip();
+    $('#userChip').onclick = () => pickUser(false);
+    $('#storeAll').onchange = renderStoreResults;
+    $('#histSm').onchange = renderHistory;
+    $('#inbSm').onchange = () => renderInbox();
     $('#appVer').textContent = 'เวอร์ชัน ' + APP_VERSION + ' · อัปเดต ' + thaiDate(APP_DATE);
     $('#appVer').onclick = () => openModal({
       title: 'รายการอัปเดต · เวอร์ชัน ' + APP_VERSION,
@@ -743,11 +802,13 @@
       return;
     }
     const toks = q.split(/\s+/);
+    const mine = USER && !$('#storeAll').checked && M.stores.some(s => (s[4] || []).indexOf(USER.code) >= 0);
     const list = M.stores.filter(s => {
+      if (mine && (s[4] || []).indexOf(USER.code) < 0) return false;
       const t = (s[0] + ' ' + s[1] + ' ' + s[3]).toLowerCase();
       return toks.every(k => t.indexOf(k) >= 0);
     }).slice(0, 40);
-    box.innerHTML = list.length ? list.map((s, i) => "<div class=\"dd-item\" data-i=\"" + i + "\"><b>" + esc(s[0]) + "</b> · " + esc(s[1]) + (s[2] ? "<div class=\"small muted\">" + esc(s[2]) + "</div>" : '') + "</div>").join('') : '<div class="dd-item muted">ไม่พบร้านค้า — อัปเดตข้อมูลร้านได้ที่แท็บ “อัปเดตข้อมูล”</div>';
+    box.innerHTML = list.length ? list.map((s, i) => "<div class=\"dd-item\" data-i=\"" + i + "\"><b>" + esc(s[0]) + "</b> · " + esc(s[1]) + (s[2] ? "<div class=\"small muted\">" + esc(s[2]) + "</div>" : '') + "</div>").join('') : '<div class="dd-item muted">' + (mine ? 'ไม่พบในร้านของ ' + esc(USER.name) + ' — ติ๊ก “แสดงร้านทั้งหมด” เพื่อค้นหาทุกร้าน' : 'ไม่พบร้านค้า — อัปเดตข้อมูลร้านได้ที่แท็บ “อัปเดตข้อมูล”') + '</div>';
     box.classList.remove('hidden');
     box.querySelectorAll('.dd-item[data-i]').forEach(el => el.onclick = () => {
       const s = list[+el.dataset.i];
@@ -1313,6 +1374,7 @@
     });
   }
   async function doSaveDraft() {
+    if (!USER) return pickUser(false, doSaveDraft);
     showLoading('กำลังบันทึกและอัปโหลดรูป…');
     try {
       const strip = it => ({
@@ -1332,6 +1394,7 @@
       });
       const payload = {
         draftId: S.draftId,
+        salesman: USER ? { code: USER.code, name: USER.name } : null,
         docType: S.mode,
         store: S.store,
         items: S.mode === 'SCAN' ? S.items.map(strip) : [],
@@ -1471,6 +1534,7 @@
       onSave: sender => openSigModal({
         title: 'ลายเซ็นผู้รับคืน',
         who: 'ผู้รับคืน',
+        defaultName: USER ? USER.name : '',
         step: [1, 1],
         onSave: async receiver => {
           showLoading('กำลังส่งรายงาน…');
@@ -1585,7 +1649,11 @@
   async function loadHistory() {
     $('#histList').innerHTML = '<div class="muted">กำลังโหลด…</div>';
     try {
-      HIST = await call('listReturns');
+      HIST = await call('listReturns', IS_ADMIN ? '' : (USER ? USER.code : '__none__'));
+      $('#histWho').textContent = IS_ADMIN ? 'แอดมิน: แสดงทุกพนักงาน' : (USER ? 'แสดงเฉพาะของ ' + USER.name : 'กรุณาเลือกชื่อพนักงานก่อน (ปุ่ม 👤 บนหัวเว็บ)');
+      const sms = [...new Set(HIST.map(x => x.salesmanName || '(ไม่ระบุ)'))].sort();
+      $('#histSm').classList.toggle('hidden', !IS_ADMIN);
+      $('#histSm').innerHTML = '<option value="">พนักงานทั้งหมด</option>' + sms.map(n => '<option>' + esc(n) + '</option>').join('');
       renderHistory();
     } catch (e) {
       $('#histList').innerHTML = "<div style=\"color:var(--err)\">" + esc(e.message) + "</div>";
@@ -1593,8 +1661,10 @@
   }
   function renderHistory() {
     const q = $('#histQ').value.trim().toLowerCase();
-    const list = HIST.filter(h => !q || (h.returnNo + ' ' + h.storeCode + ' ' + h.storeName).toLowerCase().indexOf(q) >= 0);
-    $('#histList').innerHTML = list.length ? list.map(h => "<div class=\"hist-item\"><div class=\"grow\">\n      <div><span class=\"no\">" + esc(h.returnNo || 'ร่าง ' + h.draftId) + "</span> <span class=\"st " + esc(h.status) + "\">" + (h.status === 'SUBMITTED' ? 'ส่งแล้ว' : 'ร่าง') + "</span></div>\n      <div class=\"small\">" + esc(h.storeCode) + " · " + esc(h.storeName) + "</div>\n      <div class=\"small muted\">" + (h.docType === 'DOC' ? 'ใบคืนจากร้านค้า' : h.itemCount + " รายการ · " + fmt(h.totalPcs) + " ชิ้น") + " · " + esc(h.returnDate || h.updatedAt) + "</div></div>\n      " + (h.status === 'SUBMITTED' ? "<div style=\"display:flex;flex-direction:column;gap:6px\">\n        <button class=\"btn btn-primary btn-sm\" data-pdf=\"" + esc(h.returnNo) + "\">PDF</button>\n        <button class=\"btn btn-ok btn-sm\" data-xls=\"" + esc(h.returnNo) + "\">Excel</button></div>" : '') + "</div>").join('') : '<div class="empty">ไม่มีข้อมูล</div>';
+    const fs = $('#histSm').value;
+    const list = HIST.filter(h => (!fs || (h.salesmanName || '(ไม่ระบุ)') === fs) &&
+      (!q || (h.returnNo + ' ' + h.storeCode + ' ' + h.storeName + ' ' + (h.salesmanName || '')).toLowerCase().indexOf(q) >= 0));
+    $('#histList').innerHTML = list.length ? list.map(h => "<div class=\"hist-item\"><div class=\"grow\">\n      <div><span class=\"no\">" + esc(h.returnNo || 'ร่าง ' + h.draftId) + "</span> <span class=\"st " + esc(h.status) + "\">" + (h.status === 'SUBMITTED' ? 'ส่งแล้ว' : 'ร่าง') + "</span></div>\n      <div class=\"small\">" + esc(h.storeCode) + " · " + esc(h.storeName) + "</div>\n      <div class=\"small muted\">" + (h.docType === 'DOC' ? 'ใบคืนจากร้านค้า' : h.itemCount + " รายการ · " + fmt(h.totalPcs) + " ชิ้น") + " · " + esc(h.returnDate || h.updatedAt) + (h.salesmanName ? " · 👤 " + esc(h.salesmanName) : '') + "</div></div>\n      " + (h.status === 'SUBMITTED' ? "<div style=\"display:flex;flex-direction:column;gap:6px\">\n        <button class=\"btn btn-primary btn-sm\" data-pdf=\"" + esc(h.returnNo) + "\">PDF</button>\n        <button class=\"btn btn-ok btn-sm\" data-xls=\"" + esc(h.returnNo) + "\">Excel</button></div>" : '') + "</div>").join('') : '<div class="empty">ไม่มีข้อมูล</div>';
     $('#histList').querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => downloadDoc('buildPdf', b.dataset.pdf));
     $('#histList').querySelectorAll('[data-xls]').forEach(b => b.onclick = () => downloadDoc('buildXlsx', b.dataset.xls));
   }
@@ -1678,7 +1748,10 @@
     $('#inbChips').querySelectorAll('.st-chip').forEach(b => b.onclick = () => { INB_FILTER = b.dataset.k; renderInbox(); });
 
     const q = $('#inbQ').value.trim().toLowerCase();
-    const list = INBOX.filter(x => (INB_FILTER === 'ALL' || x.status === INB_FILTER) &&
+    const smSel = $('#inbSm'), smCur = smSel.value;
+    const sms = [...new Set(INBOX.map(o => o.salesmanName || '(ไม่ระบุ)'))].sort();
+    smSel.innerHTML = '<option value="">พนักงานทั้งหมด</option>' + sms.map(n => '<option' + (n === smCur ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
+    const list = INBOX.filter(x => (!smSel.value || (x.salesmanName || '(ไม่ระบุ)') === smSel.value) && (INB_FILTER === 'ALL' || x.status === INB_FILTER) &&
       (!q || [x.returnNo, x.storeCode, x.storeName, x.BillNo, x.CNNo, x.BillingNo].join(' ').toLowerCase().indexOf(q) >= 0));
     if (!list.length) { $('#inbList').innerHTML = '<div class="empty">ไม่มีรายการ</div>'; return; }
 
@@ -1694,6 +1767,7 @@
         '<div class="small" style="margin-top:4px"><b>' + esc(x.storeCode) + '</b> · ' + esc(x.storeName) + '</div>' +
         '<div class="small muted">' + (x.docType === 'DOC' ? 'ใบคืนจากระบบร้านค้า' : x.itemCount + ' รายการ · ' + fmt(x.totalPcs) + ' ชิ้น') +
         ' · รับคืน ' + esc(thaiDate(x.returnDate)) + ' · ผู้รับคืน ' + esc(x.receiverName) + '</div>' +
+        (x.salesmanName ? '<div class="small">👤 พนักงานขาย: <b>' + esc(x.salesmanName) + '</b></div>' : '') +
         (x.compTotal ? '<div class="small" style="margin-top:4px">ราคาชดเชยรวม <span class="comp">฿' + money(x.compTotal) + '</span></div>' : '') +
         (info.length ? '<div class="info">' + info.join('<br>') + '</div>' : '') +
         '<div class="edit"><select class="inbSel">' + AST_KEYS.map(k => '<option value="' + k + '"' + (k === x.status ? ' selected' : '') + '>' + esc(AST[k].label) + '</option>').join('') + '</select>' +
@@ -1972,7 +2046,7 @@
   /* ---------------- admin / import ---------------- */
   const IMPORT_DEF = {
     STORES: {
-      label: 'ข้อมูลร้านค้า (Outlet Code / Outlet Name)',
+      label: 'ร้านค้า + พนักงาน (Outlet Code / Outlet Name / Salesman Name)',
       fields: [{
         k: 'StoreCode',
         label: 'รหัสร้าน',
@@ -1990,7 +2064,11 @@
       }, {
         k: 'Route',
         label: 'สาย / PJP',
-        g: ['สาย', 'สายวิ่ง', 'route', 'pjp', 'เส้นทาง', 'salesman', 'พนักงานขาย']
+        g: ['pjp', 'สาย', 'สายวิ่ง', 'route', 'เส้นทาง']
+      }, {
+        k: 'Salesman',
+        label: 'Salesman Name (พนักงานขาย)',
+        g: ['salesmanname', 'salesman', 'พนักงานขาย', 'ชื่อพนักงานขาย', 'ชื่อพนักงาน']
       }]
     },
     PRICE: {
