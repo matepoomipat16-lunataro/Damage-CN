@@ -166,6 +166,9 @@
   .reader{width:100%;height:100%}
   #reader video{width:100%!important;height:200px!important;object-fit:cover;display:block}
   #reader canvas,#reader img{display:none!important}
+  #reader #qr-shaded-region{display:none!important}
+  .torch-btn{position:absolute;right:8px;bottom:8px;z-index:3;border:0;border-radius:18px;padding:5px 10px;background:rgba(0,0,0,.55);color:#fff;font:inherit;font-size:13px;cursor:pointer}
+  .torch-btn.on{background:#FFD54F;color:#3a2a00}
   .scan-guide{position:absolute;left:26px;right:26px;top:45px;bottom:45px;border:2px solid rgba(255,255,255,.85);border-radius:8px;pointer-events:none;box-shadow:0 0 0 999px rgba(0,0,0,.25)}
   .scan-guide span{position:absolute;left:8px;right:8px;top:50%;height:2px;background:#ff4d4d;box-shadow:0 0 6px #ff4d4d}
   .modal.top{align-items:flex-start;padding:10px}
@@ -390,9 +393,10 @@
   /* ใส่ URL ของ Web app (/exec) เมื่อนำหน้านี้ไปโฮสต์นอก Apps Script เช่น GitHub Pages (เพื่อเปิดกล้องสแกนสดได้) */
   const API_URL = 'https://script.google.com/macros/s/AKfycbxLzbzb_JtnwJMxfOOQkD3K8GEhuXVilcD5XOTsvMbaj0rf9FfJI9GidW0LH26xYArdQA/exec'; // ใช้เมื่อเปิดนอก Apps Script (GitHub) — ใน Apps Script ระบบไม่ใช้ค่านี้
   /* ===== เวอร์ชัน — เปลี่ยนทุกครั้งที่แก้ไข (ต้องตรงกับ CFG.VERSION ใน Code.gs) ===== */
-  const APP_VERSION = '1.18';
+  const APP_VERSION = '1.19';
   const APP_DATE = '2026-12-03';
   const CHANGELOG = [
+    ['1.19', '2026-12-03', ['สแกนเร็วขึ้น: อ่านเฉพาะบาร์โค้ด 13 หลัก (EAN-13) และ 14 หลัก (ITF-14 บาร์โค้ดลัง) และอ่านเฉพาะในกรอบเล็ง', 'กล้องความละเอียดสูง + โฟกัสอัตโนมัติต่อเนื่อง + ปุ่มไฟฉาย', 'ตรวจเลขตรวจสอบ (check digit) กันอ่านเลขผิด', 'แก้: หน้าเลือกชื่อพนักงานขึ้น “ยังไม่มีรายชื่อ” ขณะข้อมูลกำลังโหลด']],
     ['1.18', '2026-12-03', ['หาบาร์โค้ดได้แม้กล้องอ่านเลข 0 นำหน้าไม่ตรงกับข้อมูล (บาร์โค้ด 12/13/14 หลัก, บาร์โค้ดลัง)', 'แสดงผลรวมข้อมูลเป็น “บาร์โค้ดไม่ซ้ำ” ชัดเจนขึ้น']],
     ['1.17', '2026-12-03', ['เมื่อหาบาร์โค้ดไม่เจอ แสดงจำนวนบาร์โค้ด Huasuer / E-GRN ในระบบ และเตือนถ้า E-GRN ยังนำเข้าไม่ครบ', 'แอดมิน: การ์ด E-GRN แสดงจำนวนที่ควรมี']],
     ['1.16', '2026-12-03', ['เลือกชื่อพนักงานขายครั้งแรก (จำไว้ในเครื่อง) — ค้นหาร้านเฉพาะร้านของตัวเอง', 'นำเข้า Outlet Master (Outlet Code / Outlet Name / Salesman Name) — ร้านเดียวมีได้หลายพนักงาน', 'ทุกใบรับคืนบันทึกชื่อพนักงาน แสดงใน PDF / Excel / หน้าแอดมิน', 'ประวัติแสดงเฉพาะของตัวเอง (แอดมินเห็นทั้งหมด กรองตามพนักงานได้)']],
@@ -704,7 +708,11 @@
     toast('ผู้ใช้: ' + u.name, 'ok');
   }
   function pickUser(first, after) {
-    const staff = (M && M.staff) || [];
+    if (!M) {
+      toast('กำลังโหลดข้อมูล กรุณารอสักครู่แล้วกดใหม่', 'err');
+      return;
+    }
+    const staff = M.staff || [];
     openModal({
       title: first ? 'ยินดีต้อนรับ — เลือกชื่อพนักงานของคุณ' : 'เลือกชื่อพนักงาน',
       body: '<p class="hint">เลือกครั้งเดียว ระบบจะจำไว้ในเครื่องนี้ ใช้บันทึกในใบรับคืนและกรองร้านค้าของคุณ</p>' +
@@ -941,7 +949,7 @@
         useBarCodeDetectorIfSupported: true
       }
     };
-    if (F) cfg.formatsToSupport = [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF, F.QR_CODE];
+    if (F) cfg.formatsToSupport = [F.EAN_13, F.ITF]; // อ่านเฉพาะ 13 หลัก (EAN-13) และ 14 หลัก (ITF-14)
     return cfg;
   }
   async function stopScanner() {
@@ -958,7 +966,7 @@
     openModal({
       title: 'สแกนบาร์โค้ด',
       top: true,
-      body: "<div class=\"reader-wrap\"><div id=\"reader\" class=\"reader\"></div><div class=\"scan-guide\"><span></span></div></div>\n      <div id=\"camMsg\" class=\"small muted center\" style=\"margin:8px 0\">เล็งบาร์โค้ดให้อยู่ในกรอบ</div>\n      <label class=\"btn btn-outline full\">ถ่ายรูปบาร์โค้ดแทน<input type=\"file\" accept=\"image/*\" capture=\"environment\" id=\"camFile\" hidden></label>",
+      body: "<div class=\"reader-wrap\"><div id=\"reader\" class=\"reader\"></div><div class=\"scan-guide\"><span></span></div><button class=\"torch-btn hidden\" id=\"torchBtn\">🔦 ไฟฉาย</button></div>\n      <div id=\"camMsg\" class=\"small muted center\" style=\"margin:8px 0\">เล็งบาร์โค้ดให้อยู่ในกรอบ (บาร์โค้ด 13 หรือ 14 หลัก)</div>\n      <label class=\"btn btn-outline full\">ถ่ายรูปบาร์โค้ดแทน<input type=\"file\" accept=\"image/*\" capture=\"environment\" id=\"camFile\" hidden></label>",
       buttons: [{
         label: 'ปิด',
         cls: 'btn-ghost',
@@ -973,7 +981,8 @@
       try {
         await stopScanner();
         const tmp = new Html5Qrcode('reader', qrConfig());
-        const code = await tmp.scanFile(f, false);
+        const code = validScan(await tmp.scanFile(f, false));
+        if (!code) throw new Error('bad code');
         try {
           tmp.clear();
         } catch (er) {/* ignore */}
@@ -989,9 +998,23 @@
     }
     try {
       qr = new Html5Qrcode('reader', qrConfig());
-      const cfg = { fps: 12, aspectRatio: 1.777778 };
-      const onCode = code => {
+      const cfg = {
+        fps: 15,
+        aspectRatio: 1.777778,
+        disableFlip: true,
+        // อ่านเฉพาะบริเวณกรอบเล็ง (ตรงกับกรอบสีขาวบนจอ) — เร็วและแม่นกว่าอ่านทั้งภาพ
+        qrbox: (w, h) => ({ width: Math.max(50, Math.floor(w * 0.86)), height: Math.max(50, Math.floor(h * 0.56)) }),
+        videoConstraints: {
+          facingMode: 'environment',
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          advanced: [{ focusMode: 'continuous' }]
+        }
+      };
+      const onCode = raw => {
         if (scanLocked) return;
+        const code = validScan(raw);
+        if (!code) return; // อ่านได้ไม่ครบ/เลขตรวจสอบไม่ถูก — อ่านต่อ
         scanLocked = true;
         if (navigator.vibrate) navigator.vibrate(60);
         closeModal();
@@ -999,12 +1022,16 @@
       };
       try {
         await qr.start({ facingMode: 'environment' }, cfg, onCode, () => {});
+        setupTorch();
       } catch (first) {
         // วิธีที่ 2: เลือกกล้องหลังจากรายการกล้องในเครื่อง
         const cams = await Html5Qrcode.getCameras();
         if (!cams || !cams.length) throw first;
         const back = cams.find(c => /back|rear|environment|หลัง/i.test(c.label)) || cams[cams.length - 1];
-        await qr.start(back.id, cfg, onCode, () => {});
+        const cfg2 = Object.assign({}, cfg);
+        delete cfg2.videoConstraints;
+        await qr.start(back.id, cfg2, onCode, () => {});
+        setupTorch();
       }
     } catch (err) {
       $('#camMsg').innerHTML = cameraErrorText(err) + '<br>ระหว่างนี้กดปุ่ม <b>ถ่ายรูปบาร์โค้ดแทน</b> ด้านล่างได้';
@@ -1026,6 +1053,35 @@
       return 'กล้องถูกแอปอื่นใช้อยู่ — ปิดแอปกล้อง/LINE วิดีโอคอลก่อน แล้วลองใหม่';
     if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'ไม่พบกล้องหลังในเครื่องนี้';
     return 'เปิดกล้องสดไม่ได้ (' + esc(name || msg || 'ไม่ทราบสาเหตุ') + ')';
+  }
+  /* รับเฉพาะ 13 หลัก (EAN-13) / 14 หลัก (ITF-14) ที่เลขตรวจสอบถูกต้อง */
+  function gtinOk(s) {
+    const d = s.split('').map(Number);
+    const chk = d.pop();
+    let sum = 0;
+    d.reverse().forEach((n, i) => { sum += n * (i % 2 === 0 ? 3 : 1); });
+    return (10 - sum % 10) % 10 === chk;
+  }
+  function validScan(raw) {
+    const s = String(raw || '').replace(/\D/g, '');
+    if (!/^(\d{13}|\d{14})$/.test(s)) return null;
+    if (gtinOk(s)) return s;
+    // บาร์โค้ดในไฟล์บางตัวเลขตรวจสอบไม่ถูก — ยอมรับถ้ามีอยู่ในข้อมูล
+    if (M && (M.hua[s] || M.egrn[s])) return s;
+    return null;
+  }
+  function setupTorch() {
+    const btn = $('#torchBtn');
+    if (!btn || !qr) return;
+    let caps = {};
+    try { caps = qr.getRunningTrackCameraCapabilities ? qr.getRunningTrackCameraCapabilities() : {}; } catch (e) { caps = {}; }
+    const torch = caps && caps.torchFeature ? caps.torchFeature() : null;
+    if (!torch || !torch.isSupported()) return;
+    btn.classList.remove('hidden');
+    let on = false;
+    btn.onclick = async () => {
+      try { on = !on; await torch.apply(on); btn.classList.toggle('on', on); } catch (e) { toast('เปิดไฟฉายไม่ได้', 'err'); }
+    };
   }
   function handleScanned(code) {
     $('#q').value = normCode(code);
