@@ -390,9 +390,10 @@
   /* ใส่ URL ของ Web app (/exec) เมื่อนำหน้านี้ไปโฮสต์นอก Apps Script เช่น GitHub Pages (เพื่อเปิดกล้องสแกนสดได้) */
   const API_URL = 'https://script.google.com/macros/s/AKfycbxLzbzb_JtnwJMxfOOQkD3K8GEhuXVilcD5XOTsvMbaj0rf9FfJI9GidW0LH26xYArdQA/exec'; // ใช้เมื่อเปิดนอก Apps Script (GitHub) — ใน Apps Script ระบบไม่ใช้ค่านี้
   /* ===== เวอร์ชัน — เปลี่ยนทุกครั้งที่แก้ไข (ต้องตรงกับ CFG.VERSION ใน Code.gs) ===== */
-  const APP_VERSION = '1.17';
+  const APP_VERSION = '1.18';
   const APP_DATE = '2026-12-03';
   const CHANGELOG = [
+    ['1.18', '2026-12-03', ['หาบาร์โค้ดได้แม้กล้องอ่านเลข 0 นำหน้าไม่ตรงกับข้อมูล (บาร์โค้ด 12/13/14 หลัก, บาร์โค้ดลัง)', 'แสดงผลรวมข้อมูลเป็น “บาร์โค้ดไม่ซ้ำ” ชัดเจนขึ้น']],
     ['1.17', '2026-12-03', ['เมื่อหาบาร์โค้ดไม่เจอ แสดงจำนวนบาร์โค้ด Huasuer / E-GRN ในระบบ และเตือนถ้า E-GRN ยังนำเข้าไม่ครบ', 'แอดมิน: การ์ด E-GRN แสดงจำนวนที่ควรมี']],
     ['1.16', '2026-12-03', ['เลือกชื่อพนักงานขายครั้งแรก (จำไว้ในเครื่อง) — ค้นหาร้านเฉพาะร้านของตัวเอง', 'นำเข้า Outlet Master (Outlet Code / Outlet Name / Salesman Name) — ร้านเดียวมีได้หลายพนักงาน', 'ทุกใบรับคืนบันทึกชื่อพนักงาน แสดงใน PDF / Excel / หน้าแอดมิน', 'ประวัติแสดงเฉพาะของตัวเอง (แอดมินเห็นทั้งหมด กรองตามพนักงานได้)']],
     ['1.15', '2026-12-02', ['แสดงเลขเวอร์ชันบนหัวเว็บ + รายการอัปเดต', 'เตือนเมื่อหน้าเว็บกับ Apps Script เป็นคนละเวอร์ชัน']],
@@ -596,13 +597,31 @@
     };
   }
   /* ลำดับการหา: 1) Huasuer → Price Structure  2) EGRN (หลายรหัสใช้ค่ามากสุด)  3) รหัสสินค้าตรง */
+  /* ดัชนีบาร์โค้ดแบบตัดเลข 0 นำหน้า — กล้องอาจอ่าน 08999.. เป็น 8999.. หรือ UPC 12 หลักเป็น 0+12 หลัก */
+  function zkey(s) { return String(s).replace(/^0+/, ''); }
+  function buildZIndex(map) {
+    const z = {};
+    Object.keys(map).forEach(k => {
+      const zk = zkey(k);
+      const a = z[zk] || (z[zk] = []);
+      map[k].forEach(c => { if (a.indexOf(c) < 0) a.push(c); });
+    });
+    return z;
+  }
+  function findCodes(map, zmap, bc) {
+    if (map[bc]) return map[bc];
+    const zk = zkey(bc);
+    return zk && zmap && zmap[zk] ? zmap[zk] : null;
+  }
   function lookupBarcode(raw) {
     const bc = normCode(raw);
     if (!bc || !M) return null;
-    if (M.hua[bc]) return productFromCode(maxCode(M.hua[bc]), 'Huasuer', bc);
-    if (M.egrn[bc]) {
-      const p = productFromCode(maxCode(M.egrn[bc]), 'EGRN', bc);
-      if (M.egrn[bc].length > 1) p.alt = M.egrn[bc].slice();
+    const h = findCodes(M.hua, M.huaZ, bc);
+    if (h) return productFromCode(maxCode(h), 'Huasuer', bc);
+    const e = findCodes(M.egrn, M.egrnZ, bc);
+    if (e) {
+      const p = productFromCode(maxCode(e), 'EGRN', bc);
+      if (e.length > 1) p.alt = e.slice();
       return p;
     }
     if (M.products[bc]) return productFromCode(bc, 'รหัสสินค้า', '');
@@ -621,6 +640,8 @@
     return out;
   }
   function buildIndex() {
+    M.huaZ = buildZIndex(M.hua);
+    M.egrnZ = buildZIndex(M.egrn);
     PLIST = Object.keys(M.products).map(code => ({
       code,
       s: (code + ' ' + M.products[code][0]).toLowerCase()
@@ -667,7 +688,7 @@
     M = typeof raw === 'string' ? JSON.parse(raw) : raw;
     buildIndex();
     if (!USER && M.staff && M.staff.length) pickUser(true);
-    $('#masterInfo').textContent = "ข้อมูลพร้อม · สินค้า " + fmt(Object.keys(M.products).length) + " · บาร์โค้ด Huasuer " + fmt(Object.keys(M.hua).length) + " · EGRN " + fmt(Object.keys(M.egrn).length) + " · ร้าน " + fmt(M.stores.length);
+    $('#masterInfo').textContent = "ข้อมูลพร้อม · สินค้า " + fmt(Object.keys(M.products).length) + " รหัส · บาร์โค้ดไม่ซ้ำ Huasuer " + fmt(Object.keys(M.hua).length) + " · E-GRN " + fmt(Object.keys(M.egrn).length) + " · ร้าน " + fmt(M.stores.length);
   }
 
   /* ---------------- ผู้ใช้ (พนักงานขาย) ---------------- */
