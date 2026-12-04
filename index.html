@@ -425,9 +425,10 @@
   /* ใส่ URL ของ Web app (/exec) เมื่อนำหน้านี้ไปโฮสต์นอก Apps Script เช่น GitHub Pages (เพื่อเปิดกล้องสแกนสดได้) */
   const API_URL = 'https://script.google.com/macros/s/AKfycbxLzbzb_JtnwJMxfOOQkD3K8GEhuXVilcD5XOTsvMbaj0rf9FfJI9GidW0LH26xYArdQA/exec'; // ใช้เมื่อเปิดนอก Apps Script (GitHub) — ใน Apps Script ระบบไม่ใช้ค่านี้
   /* ===== เวอร์ชัน — เปลี่ยนทุกครั้งที่แก้ไข (ต้องตรงกับ CFG.VERSION ใน Code.gs) ===== */
-  const APP_VERSION = '1.21';
+  const APP_VERSION = '1.22';
   const APP_DATE = '2026-12-04';
   const CHANGELOG = [
+    ['1.22', '2026-12-04', ['สถานะแจ้งเตือนใหม่ “ตรวจนับแล้ว” (สีน้ำเงิน) — เปลี่ยนให้อัตโนมัติเมื่อคลังสินค้าติ๊กตรวจนับครบทุกรายการและกดบันทึก', 'แอดมินได้รับแจ้งเตือนเมื่อมีใบที่ตรวจนับเสร็จใหม่', 'ถ้าเอาติ๊กออกภายหลัง สถานะกลับเป็น “รอตรวจสอบ”']],
     ['1.21', '2026-12-04', ['หน้าเข้าสู่ระบบเมื่อเปิดแอป: พนักงานขาย / แอดมิน / คลังสินค้า', 'พนักงานขาย: เลือกชื่อ + ใส่รหัสพนักงานของตัวเอง ใช้ได้หน้ารับคืนและประวัติ', 'แอดมิน: ใช้ได้ทุกหน้าเหมือนเดิม', 'คลังสินค้า: ดูประวัติ และแจ้งเตือนเพื่อตรวจนับ/แก้ไขรายการเท่านั้น (ไม่เห็นราคาชดเชย เปลี่ยนสถานะไม่ได้)', 'ปุ่มชื่อผู้ใช้บนหัวเว็บ → ออกจากระบบ']],
     ['1.20', '2026-12-04', ['เก็บข้อมูลสินค้า / บาร์โค้ด / ร้านค้าไว้ในมือถือ — เปิดแอปใช้งานได้ทันที', 'ตรวจกับเซิร์ฟเวอร์เบื้องหลัง ถ้าแอดมินอัปเดตข้อมูล ระบบโหลดชุดใหม่ให้เอง', 'ปุ่ม “โหลดข้อมูลใหม่” ใต้ช่องค้นหาสินค้า']],
     ['1.19', '2026-12-03', ['สแกนเร็วขึ้น: อ่านเฉพาะบาร์โค้ด 13 หลัก (EAN-13) และ 14 หลัก (ITF-14 บาร์โค้ดลัง) และอ่านเฉพาะในกรอบเล็ง', 'กล้องความละเอียดสูง + โฟกัสอัตโนมัติต่อเนื่อง + ปุ่มไฟฉาย', 'ตรวจเลขตรวจสอบ (check digit) กันอ่านเลขผิด', 'แก้: หน้าเลือกชื่อพนักงานขึ้น “ยังไม่มีรายชื่อ” ขณะข้อมูลกำลังโหลด']],
@@ -1974,13 +1975,14 @@
   /* ---------------- แจ้งเตือนแอดมิน ---------------- */
   const AST = {
     PENDING: { label: 'รอตรวจสอบ', color: '#C0392B', bg: '#FDECEA', fields: [] },
+    COUNTED: { label: 'ตรวจนับแล้ว', color: '#1F62AE', bg: '#E3EEFA', fields: [] },
     APPROVED_GIFT: { label: 'อนุมัติแล้ว (ใช้ของแถมชดเชย)', color: '#1E8A55', bg: '#E5F5EC', fields: [['BillDate', 'วันที่บิล', 'date'], ['BillNo', 'เลขที่บิล', 'text']] },
     WAIT_CN: { label: 'รออนุมัติ (ตรวจสอบแล้ว รอออกใบลดหนี้)', color: '#D35400', bg: '#FDEBD8', fields: [] },
     CN_ISSUED: { label: 'ออกใบลดหนี้แล้ว (รอแนบ)', color: '#A67C00', bg: '#FFF6C7', fields: [['CNDate', 'วันที่ใบลดหนี้', 'date'], ['CNNo', 'เลขที่ใบลดหนี้', 'text']] },
     DONE: { label: 'สำเร็จ (วางบิลเรียบร้อย)', color: '#0B6B3A', bg: '#D3EFDD', fields: [['BillingDate', 'วันที่วางบิล', 'date'], ['BillingNo', 'เลขที่วางบิล', 'text']] }
   };
   const AST_KEYS = Object.keys(AST);
-  let INBOX = [], INB_FILTER = 'ALL', inboxTimer = null, lastPending = null, IS_ADMIN = false;
+  let INBOX = [], INB_FILTER = 'ALL', inboxTimer = null, lastPending = null, lastCounted = null, IS_ADMIN = false;
 
   function thaiDate(ymd) {
     const m = String(ymd || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -2038,6 +2040,12 @@
         if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
       }
       lastPending = pending;
+      const counted = INBOX.filter(x => x.status === 'COUNTED').length;
+      if (IS_ADMIN && lastCounted !== null && counted > lastCounted) {
+        toast('คลังสินค้าตรวจนับเสร็จ ' + (counted - lastCounted) + ' รายการ', 'ok');
+        if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+      }
+      lastCounted = counted;
       if (!$('#tab-inbox').classList.contains('hidden')) renderInbox();
     } catch (e) {
       if (!silent) $('#inbList').innerHTML = '<div style="color:var(--err)">' + esc(e.message) + '</div>';
@@ -2350,7 +2358,11 @@
       if (k >= 0) INBOX[k] = upd;
       hideLoading();
       closeModal();
-      toast('บันทึกรายการแล้ว · ราคาชดเชยรวม ฿' + money(upd.compTotal), 'ok');
+      lastPending = INBOX.filter(o => o.status === 'PENDING').length;
+      lastCounted = INBOX.filter(o => o.status === 'COUNTED').length;
+      $('#nBadge').textContent = lastPending;
+      $('#nBadge').classList.toggle('hidden', !lastPending);
+      toast(IS_WH ? ('บันทึกแล้ว' + (upd.status === 'COUNTED' ? ' · สถานะ: ตรวจนับแล้ว' : upd.counted ? '' : ' · ยังติ๊กตรวจนับไม่ครบ')) : 'บันทึกรายการแล้ว · ราคาชดเชยรวม ฿' + money(upd.compTotal), 'ok');
       renderInbox();
     } catch (e) { errorBox(e); }
   }
