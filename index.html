@@ -393,9 +393,10 @@
   /* ใส่ URL ของ Web app (/exec) เมื่อนำหน้านี้ไปโฮสต์นอก Apps Script เช่น GitHub Pages (เพื่อเปิดกล้องสแกนสดได้) */
   const API_URL = 'https://script.google.com/macros/s/AKfycbxLzbzb_JtnwJMxfOOQkD3K8GEhuXVilcD5XOTsvMbaj0rf9FfJI9GidW0LH26xYArdQA/exec'; // ใช้เมื่อเปิดนอก Apps Script (GitHub) — ใน Apps Script ระบบไม่ใช้ค่านี้
   /* ===== เวอร์ชัน — เปลี่ยนทุกครั้งที่แก้ไข (ต้องตรงกับ CFG.VERSION ใน Code.gs) ===== */
-  const APP_VERSION = '1.19';
-  const APP_DATE = '2026-12-03';
+  const APP_VERSION = '1.20';
+  const APP_DATE = '2026-12-04';
   const CHANGELOG = [
+    ['1.20', '2026-12-04', ['เก็บข้อมูลสินค้า / บาร์โค้ด / ร้านค้าไว้ในมือถือ — เปิดแอปใช้งานได้ทันที', 'ตรวจกับเซิร์ฟเวอร์เบื้องหลัง ถ้าแอดมินอัปเดตข้อมูล ระบบโหลดชุดใหม่ให้เอง', 'ปุ่ม “โหลดข้อมูลใหม่” ใต้ช่องค้นหาสินค้า']],
     ['1.19', '2026-12-03', ['สแกนเร็วขึ้น: อ่านเฉพาะบาร์โค้ด 13 หลัก (EAN-13) และ 14 หลัก (ITF-14 บาร์โค้ดลัง) และอ่านเฉพาะในกรอบเล็ง', 'กล้องความละเอียดสูง + โฟกัสอัตโนมัติต่อเนื่อง + ปุ่มไฟฉาย', 'ตรวจเลขตรวจสอบ (check digit) กันอ่านเลขผิด', 'แก้: หน้าเลือกชื่อพนักงานขึ้น “ยังไม่มีรายชื่อ” ขณะข้อมูลกำลังโหลด']],
     ['1.18', '2026-12-03', ['หาบาร์โค้ดได้แม้กล้องอ่านเลข 0 นำหน้าไม่ตรงกับข้อมูล (บาร์โค้ด 12/13/14 หลัก, บาร์โค้ดลัง)', 'แสดงผลรวมข้อมูลเป็น “บาร์โค้ดไม่ซ้ำ” ชัดเจนขึ้น']],
     ['1.17', '2026-12-03', ['เมื่อหาบาร์โค้ดไม่เจอ แสดงจำนวนบาร์โค้ด Huasuer / E-GRN ในระบบ และเตือนถ้า E-GRN ยังนำเข้าไม่ครบ', 'แอดมิน: การ์ด E-GRN แสดงจำนวนที่ควรมี']],
@@ -663,6 +664,11 @@
     restore();
     bindStatic();
     renderAll();
+    // 1) ใช้ข้อมูลที่เก็บในเครื่องทันที (ถ้ามี)
+    try {
+      const local = await idbGet('master');
+      if (local && local.data) applyMaster(JSON.parse(local.data), 'local');
+    } catch (e) { /* ไม่มีข้อมูลในเครื่อง */ }
     try {
       BOOT = (await call('getBoot')) || { counts: {} };
       if (BOOT.company && BOOT.company.name) $('#coName').textContent = BOOT.company.name;
@@ -679,20 +685,72 @@
       BOOT = { counts: {} };
       $('#masterInfo').textContent = 'อ่านค่าตั้งต้นไม่สำเร็จ: ' + (e && e.message || e);
     }
+    // 2) โหลดจากเซิร์ฟเวอร์เฉพาะเมื่อไม่มีข้อมูลในเครื่อง หรือแอดมินอัปเดตข้อมูลแล้ว
+    const serverVer = BOOT && BOOT.masterVer ? String(BOOT.masterVer) : '';
+    if (M && M.ver && serverVer && M.ver === serverVer) return;
     try {
-      await loadMaster();
+      await loadMaster(!!M);
     } catch (e) {
-      errorBox(e);
-      $('#masterInfo').textContent = 'โหลดข้อมูลไม่สำเร็จ';
+      if (M) {
+        toast('ตรวจข้อมูลใหม่ไม่สำเร็จ — ใช้ข้อมูลในเครื่องต่อ', 'err');
+        showMasterInfo('local');
+      } else {
+        errorBox(e);
+        $('#masterInfo').textContent = 'โหลดข้อมูลไม่สำเร็จ';
+      }
     }
   }
-  async function loadMaster() {
-    $('#masterInfo').textContent = 'กำลังโหลดข้อมูลสินค้า…';
+  async function loadMaster(background) {
+    $('#masterInfo').textContent = background ? 'มีข้อมูลชุดใหม่ กำลังอัปเดต… (ใช้งานได้ตามปกติ)' : 'กำลังโหลดข้อมูลสินค้า… (ครั้งแรกอาจใช้เวลาสักครู่)';
     const raw = await call('getMasterData');
-    M = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    const str = typeof raw === 'string' ? raw : JSON.stringify(raw);
+    const had = !!M;
+    applyMaster(JSON.parse(str), 'server');
+    if (had) toast('อัปเดตข้อมูลสินค้าเป็นชุดล่าสุดแล้ว', 'ok');
+    try { await idbSet('master', { ver: M.ver || '', data: str, savedAt: Date.now() }); } catch (e) { /* เก็บในเครื่องไม่ได้ ใช้ต่อได้ */ }
+  }
+  function applyMaster(obj, from) {
+    M = obj;
     buildIndex();
-    if (!USER && M.staff && M.staff.length) pickUser(true);
-    $('#masterInfo').textContent = "ข้อมูลพร้อม · สินค้า " + fmt(Object.keys(M.products).length) + " รหัส · บาร์โค้ดไม่ซ้ำ Huasuer " + fmt(Object.keys(M.hua).length) + " · E-GRN " + fmt(Object.keys(M.egrn).length) + " · ร้าน " + fmt(M.stores.length);
+    if (!USER && M.staff && M.staff.length && $('#modal').classList.contains('hidden')) pickUser(true);
+    showMasterInfo(from);
+  }
+  function showMasterInfo(from) {
+    if (!M) return;
+    const v = M.ver ? String(M.ver).replace(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}).*$/, (m0, y, mo, d, t) => d + '/' + mo + '/' + (Number(y) + 543) + ' ' + t) : '';
+    $('#masterInfo').innerHTML = esc("ข้อมูลพร้อม · สินค้า " + fmt(Object.keys(M.products).length) + " รหัส · บาร์โค้ดไม่ซ้ำ Huasuer " + fmt(Object.keys(M.hua).length) +
+      " · E-GRN " + fmt(Object.keys(M.egrn).length) + " · ร้าน " + fmt(M.stores.length)) +
+      '<br>' + esc((from === 'local' ? 'ใช้ข้อมูลในเครื่อง' : 'ข้อมูลล่าสุดจากเซิร์ฟเวอร์') + (v ? ' · ชุดวันที่ ' + v : '')) +
+      ' · <button class="btn-link small" id="btnReloadMaster" style="padding:0">โหลดข้อมูลใหม่</button>';
+    $('#btnReloadMaster').onclick = () => loadMaster(true).catch(errorBox);
+  }
+
+  /* ---------- เก็บข้อมูลในเครื่อง (IndexedDB) ---------- */
+  function idbOpen() {
+    return new Promise((res, rej) => {
+      if (!window.indexedDB) return rej(new Error('no idb'));
+      const r = indexedDB.open('tmu_return', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+  }
+  async function idbGet(key) {
+    const db = await idbOpen();
+    return new Promise((res, rej) => {
+      const q = db.transaction('kv', 'readonly').objectStore('kv').get(key);
+      q.onsuccess = () => res(q.result);
+      q.onerror = () => rej(q.error);
+    });
+  }
+  async function idbSet(key, val) {
+    const db = await idbOpen();
+    return new Promise((res, rej) => {
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').put(val, key);
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => rej(tx.error);
+    });
   }
 
   /* ---------------- ผู้ใช้ (พนักงานขาย) ---------------- */
@@ -2514,7 +2572,7 @@
         }]
       });
       renderImportList();
-      loadMaster().catch(() => {});
+      loadMaster(true).catch(() => {});
     } catch (e) {
       btn.disabled = false;
       errorBox(e);
