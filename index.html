@@ -248,6 +248,16 @@
   #loading{position:fixed;inset:0;background:rgba(242,247,252,.85);z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--navy);font-weight:600}
   .spinner{width:44px;height:44px;border:4px solid var(--sky2);border-top-color:var(--blue);border-radius:50%;animation:sp 0.8s linear infinite}
   @keyframes sp{to{transform:rotate(360deg)}}
+  .login{position:fixed;inset:0;z-index:900;background:linear-gradient(160deg,#EAF3FC 0%,#D7E8F8 100%);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+  .login-box{background:#fff;border-radius:16px;box-shadow:0 10px 40px rgba(22,62,107,.18);padding:24px 20px;width:100%;max-width:400px}
+  .login-box .lg-logo{width:56px;height:56px;border-radius:14px;background:var(--navy);color:#fff;font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center;margin:0 auto 10px}
+  .login-box h2{margin:0;text-align:center;color:var(--navy);font-size:19px}
+  .lg-roles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:16px 0 6px}
+  .lg-roles button{border:1.5px solid var(--sky2);background:#fff;border-radius:10px;padding:9px 4px;font:inherit;font-size:13.5px;font-weight:700;color:var(--navy);cursor:pointer;line-height:1.3}
+  .lg-roles button .ic{display:block;font-size:20px}
+  .lg-roles button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+  .lg-err{color:var(--err);font-size:13px;min-height:18px;margin-top:6px}
+  .ed.wh .c-price,.ed.wh .c-amt{display:none}
 </style>
 </head>
 <body>
@@ -263,9 +273,9 @@
     </div>
   </div>
   <nav class="tabs">
-    <button data-tab="ret" class="active">รับคืนสินค้า</button>
-    <button data-tab="hist">ประวัติ</button>
-    <button data-tab="admin">อัปเดตข้อมูล</button>
+    <button data-tab="ret" id="tabRet" class="active">รับคืนสินค้า</button>
+    <button data-tab="hist" id="tabHist">ประวัติ</button>
+    <button data-tab="admin" id="tabAdmin">อัปเดตข้อมูล</button>
     <button data-tab="inbox" id="tabInbox" class="hidden">แจ้งเตือน<span class="nbadge hidden" id="nBadge">0</span></button>
   </nav>
 </header>
@@ -376,6 +386,28 @@
 
 <div class="actionbar" id="actionbar"><div class="inner" id="actionInner"></div></div>
 
+<div id="login" class="login hidden">
+  <div class="login-box">
+    <div class="lg-logo">TM</div>
+    <h2>ระบบรับคืนของเสียร้านค้า</h2>
+    <div class="small muted center" style="margin-top:2px">TM Unitrade · เข้าสู่ระบบเพื่อระบุตัวตน</div>
+    <div class="lg-roles" id="lgRoles">
+      <button data-r="SALES" class="on"><span class="ic">👤</span>พนักงานขาย</button>
+      <button data-r="ADMIN"><span class="ic">🔑</span>แอดมิน</button>
+      <button data-r="WH"><span class="ic">📦</span>คลังสินค้า</button>
+    </div>
+    <div id="lgSalesBox">
+      <label class="f">ชื่อพนักงาน</label>
+      <input type="search" id="lgQ" placeholder="ค้นหาชื่อ / รหัสพนักงาน" style="margin-bottom:6px">
+      <select id="lgName"></select>
+    </div>
+    <label class="f">รหัสผ่าน</label>
+    <input type="password" id="lgPw" inputmode="numeric" autocomplete="off" placeholder="รหัสผ่าน">
+    <div class="lg-err" id="lgErr"></div>
+    <button class="btn btn-primary full" id="lgGo" style="margin-top:4px">เข้าสู่ระบบ</button>
+  </div>
+</div>
+
 <div id="modal" class="modal hidden">
   <div class="modal-box">
     <div class="modal-h"><span id="mTitle"></span><button id="mClose" aria-label="ปิด">×</button></div>
@@ -393,9 +425,10 @@
   /* ใส่ URL ของ Web app (/exec) เมื่อนำหน้านี้ไปโฮสต์นอก Apps Script เช่น GitHub Pages (เพื่อเปิดกล้องสแกนสดได้) */
   const API_URL = 'https://script.google.com/macros/s/AKfycbxLzbzb_JtnwJMxfOOQkD3K8GEhuXVilcD5XOTsvMbaj0rf9FfJI9GidW0LH26xYArdQA/exec'; // ใช้เมื่อเปิดนอก Apps Script (GitHub) — ใน Apps Script ระบบไม่ใช้ค่านี้
   /* ===== เวอร์ชัน — เปลี่ยนทุกครั้งที่แก้ไข (ต้องตรงกับ CFG.VERSION ใน Code.gs) ===== */
-  const APP_VERSION = '1.20';
+  const APP_VERSION = '1.21';
   const APP_DATE = '2026-12-04';
   const CHANGELOG = [
+    ['1.21', '2026-12-04', ['หน้าเข้าสู่ระบบเมื่อเปิดแอป: พนักงานขาย / แอดมิน / คลังสินค้า', 'พนักงานขาย: เลือกชื่อ + ใส่รหัสพนักงานของตัวเอง ใช้ได้หน้ารับคืนและประวัติ', 'แอดมิน: ใช้ได้ทุกหน้าเหมือนเดิม', 'คลังสินค้า: ดูประวัติ และแจ้งเตือนเพื่อตรวจนับ/แก้ไขรายการเท่านั้น (ไม่เห็นราคาชดเชย เปลี่ยนสถานะไม่ได้)', 'ปุ่มชื่อผู้ใช้บนหัวเว็บ → ออกจากระบบ']],
     ['1.20', '2026-12-04', ['เก็บข้อมูลสินค้า / บาร์โค้ด / ร้านค้าไว้ในมือถือ — เปิดแอปใช้งานได้ทันที', 'ตรวจกับเซิร์ฟเวอร์เบื้องหลัง ถ้าแอดมินอัปเดตข้อมูล ระบบโหลดชุดใหม่ให้เอง', 'ปุ่ม “โหลดข้อมูลใหม่” ใต้ช่องค้นหาสินค้า']],
     ['1.19', '2026-12-03', ['สแกนเร็วขึ้น: อ่านเฉพาะบาร์โค้ด 13 หลัก (EAN-13) และ 14 หลัก (ITF-14 บาร์โค้ดลัง) และอ่านเฉพาะในกรอบเล็ง', 'กล้องความละเอียดสูง + โฟกัสอัตโนมัติต่อเนื่อง + ปุ่มไฟฉาย', 'ตรวจเลขตรวจสอบ (check digit) กันอ่านเลขผิด', 'แก้: หน้าเลือกชื่อพนักงานขึ้น “ยังไม่มีรายชื่อ” ขณะข้อมูลกำลังโหลด']],
     ['1.18', '2026-12-03', ['หาบาร์โค้ดได้แม้กล้องอ่านเลข 0 นำหน้าไม่ตรงกับข้อมูล (บาร์โค้ด 12/13/14 หลัก, บาร์โค้ดลัง)', 'แสดงผลรวมข้อมูลเป็น “บาร์โค้ดไม่ซ้ำ” ชัดเจนขึ้น']],
@@ -664,6 +697,7 @@
     restore();
     bindStatic();
     renderAll();
+    initLogin();
     // 1) ใช้ข้อมูลที่เก็บในเครื่องทันที (ถ้ามี)
     try {
       const local = await idbGet('master');
@@ -680,7 +714,7 @@
         $('#verWarn').classList.remove('hidden');
       }
       if (BOOT.company) $('#coAddr').textContent = [BOOT.company.address, BOOT.company.phone ? 'Tel. ' + BOOT.company.phone : ''].filter(Boolean).join('  ');
-      restoreAdmin();
+      checkSession();
     } catch (e) {
       BOOT = { counts: {} };
       $('#masterInfo').textContent = 'อ่านค่าตั้งต้นไม่สำเร็จ: ' + (e && e.message || e);
@@ -712,7 +746,7 @@
   function applyMaster(obj, from) {
     M = obj;
     buildIndex();
-    if (!USER && M.staff && M.staff.length && $('#modal').classList.contains('hidden')) pickUser(true);
+    fillLoginNames();
     showMasterInfo(from);
   }
   function showMasterInfo(from) {
@@ -757,7 +791,131 @@
   let USER = null;
   try { USER = JSON.parse(localStorage.getItem('tmu_user') || 'null'); } catch (e) { USER = null; }
   function renderUserChip() {
-    $('#userChip').textContent = USER ? '👤 ' + USER.name + ' · เปลี่ยน' : '👤 เลือกชื่อพนักงาน';
+    let t;
+    if (ROLE === 'ADMIN') t = '🔑 แอดมิน' + (USER ? ' · ' + USER.name : '');
+    else if (ROLE === 'WH') t = '📦 คลังสินค้า';
+    else t = USER ? '👤 ' + USER.name : '👤 ยังไม่เข้าสู่ระบบ';
+    $('#userChip').textContent = t + ' · ออกจากระบบ';
+  }
+
+  /* ---------------- เข้าสู่ระบบ (พนักงานขาย / แอดมิน / คลังสินค้า) ---------------- */
+  let ROLE = '', IS_WH = false, LG_ROLE = 'SALES';
+  function pinNorm(p) {
+    p = String(p === undefined || p === null ? '' : p).trim();
+    return /^\d+$/.test(p) ? (p.replace(/^0+/, '') || '0') : p;
+  }
+  function readSession() {
+    try { return JSON.parse(localStorage.getItem('tmu_session') || 'null'); } catch (e) { return null; }
+  }
+  function saveSession(s) {
+    try { localStorage.setItem('tmu_session', JSON.stringify(s)); } catch (e) { /* ignore */ }
+  }
+  function initLogin() {
+    document.querySelectorAll('#lgRoles button').forEach(b => b.onclick = () => setLoginRole(b.dataset.r));
+    $('#lgQ').addEventListener('input', fillLoginNames);
+    $('#lgGo').onclick = doLogin;
+    $('#lgPw').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doLogin(); } });
+    const s = readSession();
+    if (s && s.role === 'SALES' && USER) return applyRole('SALES', '');
+    if (s && (s.role === 'ADMIN' || s.role === 'WH') && s.pin) return applyRole(s.role, s.pin);
+    showLogin();
+  }
+  function showLogin() {
+    $('#login').classList.remove('hidden');
+    setLoginRole(LG_ROLE);
+  }
+  function setLoginRole(r) {
+    LG_ROLE = r;
+    document.querySelectorAll('#lgRoles button').forEach(b => b.classList.toggle('on', b.dataset.r === r));
+    $('#lgSalesBox').classList.toggle('hidden', r !== 'SALES');
+    $('#lgPw').value = '';
+    $('#lgErr').textContent = '';
+    if (r === 'SALES') fillLoginNames();
+    setTimeout(() => (r === 'SALES' && !$('#lgName').value ? $('#lgQ') : $('#lgPw')).focus(), 30);
+  }
+  function fillLoginNames() {
+    const sel = $('#lgName');
+    if (!sel) return;
+    if (!M) { sel.innerHTML = '<option value="">กำลังโหลดรายชื่อพนักงาน…</option>'; return; }
+    const staff = M.staff || [];
+    if (!staff.length) { sel.innerHTML = '<option value="">ยังไม่มีรายชื่อ — แอดมินต้องนำเข้าไฟล์ Outlet Master ก่อน</option>'; return; }
+    const q = $('#lgQ').value.trim().toLowerCase(), cur = sel.value;
+    const list = staff.filter(s => !q || (s[0] + ' ' + s[1]).toLowerCase().indexOf(q) >= 0);
+    sel.innerHTML = '<option value="">— เลือกชื่อพนักงาน (' + list.length + ') —</option>' +
+      list.map(s => '<option value="' + esc(s[0]) + '"' + (s[0] === cur || list.length === 1 ? ' selected' : '') + '>' + esc(s[1]) + '  (' + esc(s[0]) + ')</option>').join('');
+  }
+  async function doLogin() {
+    const pw = $('#lgPw').value.trim();
+    const err = m => { $('#lgErr').textContent = m; };
+    err('');
+    if (LG_ROLE === 'SALES') {
+      if (!M) return err('กำลังโหลดรายชื่อพนักงาน กรุณารอสักครู่');
+      const s = (M.staff || []).find(x => x[0] === $('#lgName').value);
+      if (!s) return err('กรุณาเลือกชื่อพนักงาน');
+      if (!pw) return err('กรุณาใส่รหัสผ่าน');
+      if (pinNorm(pw) !== pinNorm(s[0])) return err('รหัสผ่านไม่ถูกต้อง');
+      USER = { code: s[0], name: s[1], phone: s[2] || '' };
+      try { localStorage.setItem('tmu_user', JSON.stringify(USER)); } catch (e) { /* ignore */ }
+      saveSession({ role: 'SALES' });
+      return applyRole('SALES', '');
+    }
+    if (!pw) return err('กรุณาใส่รหัสผ่าน');
+    const want = LG_ROLE === 'ADMIN' ? 'pinHash' : 'whPinHash';
+    let ok = null;
+    try {
+      if (BOOT && BOOT[want] && window.crypto && crypto.subtle) ok = (await sha256Hex(pinNorm(pw))) === BOOT[want];
+    } catch (e) { ok = null; }
+    if (ok === null) { // ยังไม่ได้ค่าตั้งต้น — ตรวจที่เซิร์ฟเวอร์
+      $('#lgGo').disabled = true; err('กำลังตรวจสอบ…');
+      try { ok = (await call('verifyAnyPin', pw)) === LG_ROLE; } catch (e) { ok = false; }
+      $('#lgGo').disabled = false; err('');
+    }
+    if (!ok) return err('รหัสผ่านไม่ถูกต้อง');
+    saveSession({ role: LG_ROLE, pin: pw });
+    applyRole(LG_ROLE, pw);
+  }
+  function applyRole(role, pin) {
+    ROLE = role;
+    $('#login').classList.add('hidden');
+    $('#tabRet').classList.toggle('hidden', role === 'WH');
+    $('#tabHist').classList.remove('hidden');
+    $('#tabAdmin').classList.toggle('hidden', role !== 'ADMIN');
+    $('#tabInbox').classList.toggle('hidden', role === 'SALES');
+    $('#tabInbox').firstChild.textContent = role === 'WH' ? 'ตรวจนับ / แจ้งเตือน' : 'แจ้งเตือน';
+    if (role === 'ADMIN') enableAdmin(pin);
+    else if (role === 'WH') enableWh(pin);
+    renderUserChip();
+    switchTab(role === 'WH' ? 'inbox' : 'ret');
+  }
+  /* ตรวจรหัสที่จำไว้กับค่าล่าสุดจากเซิร์ฟเวอร์ (กรณีแอดมินเปลี่ยนรหัสในชีต) */
+  async function checkSession() {
+    const s = readSession();
+    if (!s || !(s.role === 'ADMIN' || s.role === 'WH') || !BOOT || !(window.crypto && crypto.subtle)) return;
+    const hsh = s.role === 'ADMIN' ? BOOT.pinHash : BOOT.whPinHash;
+    if (!hsh) return;
+    try {
+      if ((await sha256Hex(pinNorm(s.pin))) !== hsh) { logoutAll(); toast('รหัสผ่านถูกเปลี่ยน กรุณาเข้าสู่ระบบใหม่', 'err'); }
+    } catch (e) { /* ignore */ }
+  }
+  function userMenu() {
+    openModal({
+      title: 'บัญชีผู้ใช้',
+      body: '<p>' + esc($('#userChip').textContent.replace(' · ออกจากระบบ', '')) + '</p>' +
+        (ROLE === 'ADMIN' ? '<button class="btn btn-outline full" id="umPick">เลือกชื่อพนักงานสำหรับบันทึกใบรับคืน</button>' : ''),
+      buttons: [{ label: 'ปิด', cls: 'btn-ghost', fn: closeModal }, { label: 'ออกจากระบบ', cls: 'btn-danger', fn: () => { closeModal(); logoutAll(); } }]
+    });
+    if ($('#umPick')) $('#umPick').onclick = () => { closeModal(); pickUser(false); };
+  }
+  function logoutAll() {
+    try { localStorage.removeItem('tmu_session'); localStorage.removeItem('tmu_user'); localStorage.removeItem('tmu_admin_pin'); } catch (e) { /* ignore */ }
+    USER = null;
+    ROLE = '';
+    if (IS_ADMIN) logoutAdmin();
+    IS_ADMIN = false; IS_WH = false; PIN = '';
+    if (inboxTimer) clearInterval(inboxTimer);
+    $('#tabInbox').classList.add('hidden');
+    renderUserChip();
+    showLogin();
   }
   function setUser(u) {
     USER = u;
@@ -828,7 +986,7 @@
     $('#btnCam').onclick = openScanner;
     $('#btnManual').onclick = () => openManualModal();
     renderUserChip();
-    $('#userChip').onclick = () => pickUser(false);
+    $('#userChip').onclick = userMenu;
     $('#storeAll').onchange = renderStoreResults;
     $('#histSm').onchange = renderHistory;
     $('#inbSm').onchange = () => renderInbox();
@@ -1792,10 +1950,10 @@
   async function loadHistory() {
     $('#histList').innerHTML = '<div class="muted">กำลังโหลด…</div>';
     try {
-      HIST = await call('listReturns', IS_ADMIN ? '' : (USER ? USER.code : '__none__'));
-      $('#histWho').textContent = IS_ADMIN ? 'แอดมิน: แสดงทุกพนักงาน' : (USER ? 'แสดงเฉพาะของ ' + USER.name : 'กรุณาเลือกชื่อพนักงานก่อน (ปุ่ม 👤 บนหัวเว็บ)');
+      HIST = await call('listReturns', (IS_ADMIN || IS_WH) ? '' : (USER ? USER.code : '__none__'));
+      $('#histWho').textContent = (IS_ADMIN || IS_WH) ? (IS_WH ? 'คลังสินค้า' : 'แอดมิน') + ': แสดงทุกพนักงาน' : (USER ? 'แสดงเฉพาะของ ' + USER.name : 'กรุณาเลือกชื่อพนักงานก่อน (ปุ่ม 👤 บนหัวเว็บ)');
       const sms = [...new Set(HIST.map(x => x.salesmanName || '(ไม่ระบุ)'))].sort();
-      $('#histSm').classList.toggle('hidden', !IS_ADMIN);
+      $('#histSm').classList.toggle('hidden', !(IS_ADMIN || IS_WH));
       $('#histSm').innerHTML = '<option value="">พนักงานทั้งหมด</option>' + sms.map(n => '<option>' + esc(n) + '</option>').join('');
       renderHistory();
     } catch (e) {
@@ -1840,6 +1998,14 @@
     if (inboxTimer) clearInterval(inboxTimer);
     inboxTimer = setInterval(() => loadInbox(true), 60000);
   }
+  function enableWh(p) {
+    PIN = p;
+    IS_WH = true;
+    IS_ADMIN = false;
+    loadInbox(true);
+    if (inboxTimer) clearInterval(inboxTimer);
+    inboxTimer = setInterval(() => loadInbox(true), 60000);
+  }
   async function restoreAdmin() {
     let p = '';
     try { p = localStorage.getItem('tmu_admin_pin') || ''; } catch (e) { /* ignore */ }
@@ -1848,6 +2014,7 @@
   }
   function logoutAdmin() {
     try { localStorage.removeItem('tmu_admin_pin'); } catch (e) { /* ignore */ }
+    if (ROLE === 'ADMIN') return logoutAll();
     IS_ADMIN = false; PIN = '';
     if (inboxTimer) clearInterval(inboxTimer);
     $('#tabInbox').classList.add('hidden');
@@ -1857,7 +2024,7 @@
     document.title = 'ระบบรับคืนของเสียร้านค้า - TM Unitrade';
   }
   async function loadInbox(silent) {
-    if (!IS_ADMIN) return;
+    if (!IS_ADMIN && !IS_WH) return;
     if (!silent) $('#inbList').innerHTML = '<div class="muted">กำลังโหลด…</div>';
     try {
       INBOX = await call('listInbox', PIN);
@@ -1911,18 +2078,20 @@
         '<div class="small muted">' + (x.docType === 'DOC' ? 'ใบคืนจากระบบร้านค้า' : x.itemCount + ' รายการ · ' + fmt(x.totalPcs) + ' ชิ้น') +
         ' · รับคืน ' + esc(thaiDate(x.returnDate)) + ' · ผู้รับคืน ' + esc(x.receiverName) + '</div>' +
         (x.salesmanName ? '<div class="small">👤 พนักงานขาย: <b>' + esc(x.salesmanName) + '</b></div>' : '') +
-        (x.compTotal ? '<div class="small" style="margin-top:4px">ราคาชดเชยรวม <span class="comp">฿' + money(x.compTotal) + '</span></div>' : '') +
+        (x.compTotal && !IS_WH ? '<div class="small" style="margin-top:4px">ราคาชดเชยรวม <span class="comp">฿' + money(x.compTotal) + '</span></div>' : '') +
         (info.length ? '<div class="info">' + info.join('<br>') + '</div>' : '') +
+        (IS_WH ? '<div class="acts"><button class="btn btn-primary btn-sm inbEdit">ตรวจนับ / แก้ไขรายการ</button></div></div>' :
         '<div class="edit"><select class="inbSel">' + AST_KEYS.map(k => '<option value="' + k + '"' + (k === x.status ? ' selected' : '') + '>' + esc(AST[k].label) + '</option>').join('') + '</select>' +
         '<div class="fields"></div>' +
         (x.counted ? '' : '<div class="lock-hint">เปลี่ยนสถานะได้หลังตรวจนับ — กด “แก้ไขรายการ / ราคาชดเชย” แล้วติ๊ก “ตรวจนับแล้ว” ให้ครบทุกรายการ</div>') + '</div>' +
         '<div class="acts"><button class="btn btn-primary btn-sm inbSave">บันทึกสถานะ</button>' +
         '<button class="btn btn-outline btn-sm inbEdit">แก้ไขรายการ / ราคาชดเชย</button>' +
-        '<button class="btn btn-outline btn-sm inbPdf">PDF</button><button class="btn btn-ok btn-sm inbXls">Excel</button></div></div>';
+        '<button class="btn btn-outline btn-sm inbPdf">PDF</button><button class="btn btn-ok btn-sm inbXls">Excel</button></div></div>');
     }).join('');
 
     $('#inbList').querySelectorAll('.inb').forEach(card => {
       const x = INBOX.find(i => i.returnNo === card.dataset.no);
+      if (IS_WH) { card.querySelector('.inbEdit').onclick = () => openLineEditor(x); return; }
       const sel = card.querySelector('.inbSel');
       const fieldsBox = card.querySelector('.fields');
       const drawFields = () => {
@@ -2019,14 +2188,14 @@
       '<td class="c-amt" data-amt="' + i + '">' + money((Number(it.total) || 0) * (Number(it.unitPrice) || 0)) + '</td>' +
       '<td class="c-chk"><input type="checkbox" class="edChk" data-i="' + i + '"' + (it.checked ? ' checked' : '') + '></td>' +
       '<td class="c-del"><button class="x-del edDel" data-i="' + i + '" title="ลบ">×</button></td></tr>').join('');
-    const table = '<div class="ed-wrap"><table class="ed"><thead><tr><th class="c-no">#</th><th>รหัสสินค้า</th><th>รายการสินค้า</th><th>หมายเหตุ</th>' +
-      '<th style="text-align:right">จำนวน (ชิ้น)</th><th style="text-align:right">ราคา/ชิ้น (฿)</th><th style="text-align:right">รวม (฿)</th>' +
+    const table = '<div class="ed-wrap"><table class="ed' + (IS_WH ? ' wh' : '') + '"><thead><tr><th class="c-no">#</th><th>รหัสสินค้า</th><th>รายการสินค้า</th><th>หมายเหตุ</th>' +
+      '<th style="text-align:right">จำนวน (ชิ้น)</th><th class="c-price" style="text-align:right">ราคา/ชิ้น (฿)</th><th class="c-amt" style="text-align:right">รวม (฿)</th>' +
       '<th class="c-chk" title="ติ๊กทั้งหมด"><label style="cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px">ตรวจนับแล้ว<input type="checkbox" id="edChkAll"' +
       (ED.items.length && ED.items.every(it => it.checked) ? ' checked' : '') + '></label></th><th></th></tr></thead>' +
       '<tbody>' + (rows || '<tr><td colspan="9" class="center muted" style="padding:16px">ยังไม่มีรายการ — เพิ่มสินค้าจากช่องด้านบน</td></tr>') + '</tbody>' +
-      '<tfoot><tr><td colspan="4" id="edSumL"></td><td style="text-align:right" id="edSumPcs"></td><td style="text-align:right">รวมชดเชย</td><td style="text-align:right" id="edSumR"></td><td class="c-chk" id="edSumChk"></td><td></td></tr></tfoot></table></div>';
+      '<tfoot><tr><td colspan="4" id="edSumL"></td><td style="text-align:right" id="edSumPcs"></td><td class="c-price" style="text-align:right">รวมชดเชย</td><td class="c-amt" style="text-align:right" id="edSumR"></td><td class="c-chk" id="edSumChk"></td><td></td></tr></tfoot></table></div>';
     openModal({
-      title: 'แก้ไขรายการ · ' + x.returnNo,
+      title: (IS_WH ? 'ตรวจนับ / แก้ไขรายการ · ' : 'แก้ไขรายการ · ') + x.returnNo,
       wide: true,
       body: '<div class="small muted" style="margin-bottom:8px"><b>' + esc(x.storeCode) + '</b> · ' + esc(x.storeName) + '</div>' +
         (x.docPhotoCount ? '<div class="ocr-bar"><button class="btn btn-primary btn-sm" id="edOcr">📄 อ่านรายการจากรูปเอกสาร</button>' +
