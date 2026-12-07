@@ -252,12 +252,17 @@
   .login-box{background:#fff;border-radius:16px;box-shadow:0 10px 40px rgba(22,62,107,.18);padding:24px 20px;width:100%;max-width:400px}
   .login-box .lg-logo{width:56px;height:56px;border-radius:14px;background:var(--navy);color:#fff;font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center;margin:0 auto 10px}
   .login-box h2{margin:0;text-align:center;color:var(--navy);font-size:19px}
-  .lg-roles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:16px 0 6px}
-  .lg-roles button{border:1.5px solid var(--sky2);background:#fff;border-radius:10px;padding:9px 4px;font:inherit;font-size:13.5px;font-weight:700;color:var(--navy);cursor:pointer;line-height:1.3}
+  .lg-roles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:16px 0 6px}
+  .lg-roles button{border:1.5px solid var(--sky2);background:#fff;border-radius:10px;padding:9px 2px;font:inherit;font-size:12.5px;font-weight:700;color:var(--navy);cursor:pointer;line-height:1.3}
   .lg-roles button .ic{display:block;font-size:20px}
   .lg-roles button.on{background:var(--blue);border-color:var(--blue);color:#fff}
   .lg-err{color:var(--err);font-size:13px;min-height:18px;margin-top:6px}
   .ed.wh .c-price,.ed.wh .c-amt{display:none}
+  .g-items{margin:6px 0 4px;padding:6px 10px;background:var(--sky);border-radius:8px;font-size:13.5px}
+  .g-items div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+  .g-thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .g-thumbs img{width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--sky2)}
+  .g-step{font-size:12.5px;color:var(--muted,#5B7391);margin-top:4px}
 </style>
 </head>
 <body>
@@ -277,6 +282,7 @@
     <button data-tab="hist" id="tabHist">ประวัติ</button>
     <button data-tab="admin" id="tabAdmin">อัปเดตข้อมูล</button>
     <button data-tab="inbox" id="tabInbox" class="hidden">แจ้งเตือน<span class="nbadge hidden" id="nBadge">0</span></button>
+    <button data-tab="gift" id="tabGift" class="hidden">สินค้ารอเบิก<span class="nbadge hidden" id="gBadge">0</span></button>
   </nav>
 </header>
 
@@ -360,6 +366,13 @@
   </section>
 
   <!-- ================= อัปเดตข้อมูล ================= -->
+  <section id="tab-gift" class="hidden">
+    <div class="card">
+      <div class="card-h"><span id="giftTitle">สินค้ารอเบิก</span> <button class="btn btn-ghost btn-sm" id="btnGiftReload" style="margin-left:auto">รีเฟรช</button></div>
+      <div class="st-chips" id="giftChips"></div>
+      <div id="giftList"><div class="muted">กำลังโหลด…</div></div>
+    </div>
+  </section>
   <section id="tab-inbox" class="hidden">
     <div class="card">
       <div class="card-h">ใบรับคืนเข้าระบบ (แอดมิน) <button class="btn btn-ghost btn-sm" id="btnInboxReload" style="margin-left:auto">รีเฟรช</button></div>
@@ -395,11 +408,16 @@
       <button data-r="SALES" class="on"><span class="ic">👤</span>พนักงานขาย</button>
       <button data-r="ADMIN"><span class="ic">🔑</span>แอดมิน</button>
       <button data-r="WH"><span class="ic">📦</span>คลังสินค้า</button>
+      <button data-r="TEAM"><span class="ic">🚚</span>ทีมส่ง</button>
     </div>
     <div id="lgSalesBox">
       <label class="f">ชื่อพนักงาน</label>
       <input type="search" id="lgQ" placeholder="ค้นหาชื่อ / รหัสพนักงาน" style="margin-bottom:6px">
       <select id="lgName"></select>
+    </div>
+    <div id="lgTeamBox" class="hidden">
+      <label class="f">ชื่อทีมส่ง</label>
+      <select id="lgTeam"></select>
     </div>
     <label class="f">รหัสผ่าน</label>
     <input type="password" id="lgPw" inputmode="numeric" autocomplete="off" placeholder="รหัสผ่าน">
@@ -425,9 +443,11 @@
   /* ใส่ URL ของ Web app (/exec) เมื่อนำหน้านี้ไปโฮสต์นอก Apps Script เช่น GitHub Pages (เพื่อเปิดกล้องสแกนสดได้) */
   const API_URL = 'https://script.google.com/macros/s/AKfycbxLzbzb_JtnwJMxfOOQkD3K8GEhuXVilcD5XOTsvMbaj0rf9FfJI9GidW0LH26xYArdQA/exec'; // ใช้เมื่อเปิดนอก Apps Script (GitHub) — ใน Apps Script ระบบไม่ใช้ค่านี้
   /* ===== เวอร์ชัน — เปลี่ยนทุกครั้งที่แก้ไข (ต้องตรงกับ CFG.VERSION ใน Code.gs) ===== */
-  const APP_VERSION = '1.22';
-  const APP_DATE = '2026-12-04';
+  const APP_VERSION = '1.24';
+  const APP_DATE = '2026-12-07';
   const CHANGELOG = [
+    ['1.24', '2026-12-07', ['อนุมัติแล้ว (ใช้ของแถมชดเชย): เลือก “เลขที่บิล” หรือ “เลขที่เบิก” และเปลี่ยน “วันที่บิล” เป็น “วันที่”', 'เลือกเลขที่เบิก → เปิดหน้าเบิกจ่ายแอป GIFT ใส่ร้านและเลขที่รับคืนให้ บันทึกแล้วเลขที่เบิกกลับมาเอง', 'แท็บใหม่ “สินค้ารอเบิก”: พนักงานขายกดเบิก → คลังจ่ายของ + ถ่ายรูป → ส่งเอง หรือ มอบทีมส่ง', 'ส่งสินค้า: ร้านเซ็นรับ (ชื่อตามร้าน) ผู้ส่งเซ็น ถ่ายรูป จบงาน', 'สิทธิ์ใหม่ “ทีมส่ง” — เลือกชื่อตัวเอง เห็นเฉพาะงานส่งของตัวเอง']],
+    ['1.23', '2026-12-07', ['ยกเลิกลายเซ็นผู้ส่งคืน (ร้านค้า) — ส่งรายงานโดยเซ็นเฉพาะผู้รับคืน', 'PDF / Excel ใบใหม่แสดงเฉพาะลายเซ็นผู้รับคืน (ใบเก่ายังแสดงลายเซ็นร้านตามเดิม)']],
     ['1.22', '2026-12-04', ['สถานะแจ้งเตือนใหม่ “ตรวจนับแล้ว” (สีน้ำเงิน) — เปลี่ยนให้อัตโนมัติเมื่อคลังสินค้าติ๊กตรวจนับครบทุกรายการและกดบันทึก', 'แอดมินได้รับแจ้งเตือนเมื่อมีใบที่ตรวจนับเสร็จใหม่', 'ถ้าเอาติ๊กออกภายหลัง สถานะกลับเป็น “รอตรวจสอบ”']],
     ['1.21', '2026-12-04', ['หน้าเข้าสู่ระบบเมื่อเปิดแอป: พนักงานขาย / แอดมิน / คลังสินค้า', 'พนักงานขาย: เลือกชื่อ + ใส่รหัสพนักงานของตัวเอง ใช้ได้หน้ารับคืนและประวัติ', 'แอดมิน: ใช้ได้ทุกหน้าเหมือนเดิม', 'คลังสินค้า: ดูประวัติ และแจ้งเตือนเพื่อตรวจนับ/แก้ไขรายการเท่านั้น (ไม่เห็นราคาชดเชย เปลี่ยนสถานะไม่ได้)', 'ปุ่มชื่อผู้ใช้บนหัวเว็บ → ออกจากระบบ']],
     ['1.20', '2026-12-04', ['เก็บข้อมูลสินค้า / บาร์โค้ด / ร้านค้าไว้ในมือถือ — เปิดแอปใช้งานได้ทันที', 'ตรวจกับเซิร์ฟเวอร์เบื้องหลัง ถ้าแอดมินอัปเดตข้อมูล ระบบโหลดชุดใหม่ให้เอง', 'ปุ่ม “โหลดข้อมูลใหม่” ใต้ช่องค้นหาสินค้า']],
@@ -716,6 +736,7 @@
       }
       if (BOOT.company) $('#coAddr').textContent = [BOOT.company.address, BOOT.company.phone ? 'Tel. ' + BOOT.company.phone : ''].filter(Boolean).join('  ');
       checkSession();
+      if (LG_ROLE === 'TEAM') fillTeamNames();
     } catch (e) {
       BOOT = { counts: {} };
       $('#masterInfo').textContent = 'อ่านค่าตั้งต้นไม่สำเร็จ: ' + (e && e.message || e);
@@ -795,12 +816,13 @@
     let t;
     if (ROLE === 'ADMIN') t = '🔑 แอดมิน' + (USER ? ' · ' + USER.name : '');
     else if (ROLE === 'WH') t = '📦 คลังสินค้า';
+    else if (ROLE === 'TEAM') t = '🚚 ทีมส่ง' + (TEAM_USER ? ' · ' + TEAM_USER.name : '');
     else t = USER ? '👤 ' + USER.name : '👤 ยังไม่เข้าสู่ระบบ';
     $('#userChip').textContent = t + ' · ออกจากระบบ';
   }
 
   /* ---------------- เข้าสู่ระบบ (พนักงานขาย / แอดมิน / คลังสินค้า) ---------------- */
-  let ROLE = '', IS_WH = false, LG_ROLE = 'SALES';
+  let ROLE = '', IS_WH = false, LG_ROLE = 'SALES', TEAM_USER = null;
   function pinNorm(p) {
     p = String(p === undefined || p === null ? '' : p).trim();
     return /^\d+$/.test(p) ? (p.replace(/^0+/, '') || '0') : p;
@@ -818,6 +840,7 @@
     $('#lgPw').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doLogin(); } });
     const s = readSession();
     if (s && s.role === 'SALES' && USER) return applyRole('SALES', '');
+    if (s && s.role === 'TEAM' && s.pin && s.code) { TEAM_USER = { code: s.code, name: s.name || '' }; return applyRole('TEAM', s.pin); }
     if (s && (s.role === 'ADMIN' || s.role === 'WH') && s.pin) return applyRole(s.role, s.pin);
     showLogin();
   }
@@ -829,10 +852,19 @@
     LG_ROLE = r;
     document.querySelectorAll('#lgRoles button').forEach(b => b.classList.toggle('on', b.dataset.r === r));
     $('#lgSalesBox').classList.toggle('hidden', r !== 'SALES');
+    $('#lgTeamBox').classList.toggle('hidden', r !== 'TEAM');
+    if (r === 'TEAM') fillTeamNames();
     $('#lgPw').value = '';
     $('#lgErr').textContent = '';
     if (r === 'SALES') fillLoginNames();
     setTimeout(() => (r === 'SALES' && !$('#lgName').value ? $('#lgQ') : $('#lgPw')).focus(), 30);
+  }
+  function fillTeamNames() {
+    const sel = $('#lgTeam');
+    const team = (BOOT && BOOT.team) || [];
+    if (!team.length) { sel.innerHTML = '<option value="">' + (BOOT ? 'ยังไม่มีรายชื่อทีมส่ง' : 'กำลังโหลดรายชื่อ…') + '</option>'; return; }
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">— เลือกชื่อทีมส่ง —</option>' + team.map(t => '<option value="' + esc(t[0]) + '"' + (t[0] === cur ? ' selected' : '') + '>' + esc(t[1]) + '  (' + esc(t[0]) + ')</option>').join('');
   }
   function fillLoginNames() {
     const sel = $('#lgName');
@@ -861,7 +893,12 @@
       return applyRole('SALES', '');
     }
     if (!pw) return err('กรุณาใส่รหัสผ่าน');
-    const want = LG_ROLE === 'ADMIN' ? 'pinHash' : 'whPinHash';
+    let teamPick = null;
+    if (LG_ROLE === 'TEAM') {
+      teamPick = ((BOOT && BOOT.team) || []).find(t => t[0] === $('#lgTeam').value);
+      if (!teamPick) return err('กรุณาเลือกชื่อทีมส่ง');
+    }
+    const want = LG_ROLE === 'ADMIN' ? 'pinHash' : LG_ROLE === 'WH' ? 'whPinHash' : 'teamPinHash';
     let ok = null;
     try {
       if (BOOT && BOOT[want] && window.crypto && crypto.subtle) ok = (await sha256Hex(pinNorm(pw))) === BOOT[want];
@@ -872,27 +909,37 @@
       $('#lgGo').disabled = false; err('');
     }
     if (!ok) return err('รหัสผ่านไม่ถูกต้อง');
+    if (teamPick) {
+      TEAM_USER = { code: teamPick[0], name: teamPick[1] };
+      saveSession({ role: 'TEAM', pin: pw, code: teamPick[0], name: teamPick[1] });
+      return applyRole('TEAM', pw);
+    }
     saveSession({ role: LG_ROLE, pin: pw });
     applyRole(LG_ROLE, pw);
   }
   function applyRole(role, pin) {
     ROLE = role;
     $('#login').classList.add('hidden');
-    $('#tabRet').classList.toggle('hidden', role === 'WH');
-    $('#tabHist').classList.remove('hidden');
+    $('#tabRet').classList.toggle('hidden', role === 'WH' || role === 'TEAM');
+    $('#tabHist').classList.toggle('hidden', role === 'TEAM');
     $('#tabAdmin').classList.toggle('hidden', role !== 'ADMIN');
-    $('#tabInbox').classList.toggle('hidden', role === 'SALES');
+    $('#tabInbox').classList.toggle('hidden', role === 'SALES' || role === 'TEAM');
+    $('#tabGift').classList.remove('hidden');
+    $('#tabGift').firstChild.textContent = role === 'TEAM' ? 'งานส่งสินค้า' : 'สินค้ารอเบิก';
+    $('#giftTitle').textContent = role === 'TEAM' ? 'งานส่งสินค้าของฉัน' : role === 'SALES' ? 'สินค้ารอเบิก (ของแถมชดเชย)' : 'สินค้ารอเบิก / ส่งของแถมชดเชย';
     $('#tabInbox').firstChild.textContent = role === 'WH' ? 'ตรวจนับ / แจ้งเตือน' : 'แจ้งเตือน';
     if (role === 'ADMIN') enableAdmin(pin);
     else if (role === 'WH') enableWh(pin);
+    else if (role === 'TEAM') { PIN = pin; }
     renderUserChip();
-    switchTab(role === 'WH' ? 'inbox' : 'ret');
+    startGiftPolling();
+    switchTab(role === 'WH' ? 'inbox' : role === 'TEAM' ? 'gift' : 'ret');
   }
   /* ตรวจรหัสที่จำไว้กับค่าล่าสุดจากเซิร์ฟเวอร์ (กรณีแอดมินเปลี่ยนรหัสในชีต) */
   async function checkSession() {
     const s = readSession();
-    if (!s || !(s.role === 'ADMIN' || s.role === 'WH') || !BOOT || !(window.crypto && crypto.subtle)) return;
-    const hsh = s.role === 'ADMIN' ? BOOT.pinHash : BOOT.whPinHash;
+    if (!s || !(s.role === 'ADMIN' || s.role === 'WH' || s.role === 'TEAM') || !BOOT || !(window.crypto && crypto.subtle)) return;
+    const hsh = s.role === 'ADMIN' ? BOOT.pinHash : s.role === 'WH' ? BOOT.whPinHash : BOOT.teamPinHash;
     if (!hsh) return;
     try {
       if ((await sha256Hex(pinNorm(s.pin))) !== hsh) { logoutAll(); toast('รหัสผ่านถูกเปลี่ยน กรุณาเข้าสู่ระบบใหม่', 'err'); }
@@ -910,7 +957,10 @@
   function logoutAll() {
     try { localStorage.removeItem('tmu_session'); localStorage.removeItem('tmu_user'); localStorage.removeItem('tmu_admin_pin'); } catch (e) { /* ignore */ }
     USER = null;
+    TEAM_USER = null;
     ROLE = '';
+    stopGiftPolling();
+    $('#tabGift').classList.add('hidden');
     if (IS_ADMIN) logoutAdmin();
     IS_ADMIN = false; IS_WH = false; PIN = '';
     if (inboxTimer) clearInterval(inboxTimer);
@@ -1015,6 +1065,7 @@
     $('#btnPin').onclick = doPin;
     $('#btnLogout').onclick = logoutAdmin;
     $('#btnInboxReload').onclick = () => loadInbox(false);
+    $('#btnGiftReload').onclick = () => loadGift(false);
     $('#inbQ').addEventListener('input', debounce(() => renderInbox(), 200));
     $('#pin').addEventListener('keydown', e => {
       if (e.key === 'Enter') doPin();
@@ -1022,10 +1073,11 @@
   }
   function switchTab(t) {
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
-    ['ret', 'hist', 'admin', 'inbox'].forEach(x => $('#tab-' + x).classList.toggle('hidden', x !== t));
+    ['ret', 'hist', 'admin', 'inbox', 'gift'].forEach(x => $('#tab-' + x).classList.toggle('hidden', x !== t));
     renderActionBar(t);
     if (t === 'hist') loadHistory();
     if (t === 'inbox') loadInbox(false);
+    if (t === 'gift') loadGift(false);
   }
   function debounce(fn, ms) {
     let t;
@@ -1800,11 +1852,13 @@
     who,
     step,
     defaultName,
+    lockName,
+    extra,
     onSave
   }) {
     openModal({
       title,
-      body: "<div class=\"stepper\">" + step.map(on => "<div class=\"" + (on ? 'on' : '') + "\"></div>").join('') + "</div>\n      <label class=\"f\">ชื่อ-นามสกุล " + esc(who) + " <span class=\"req\">*</span></label>\n      <input type=\"text\" id=\"sgName\" value=\"" + esc(defaultName || '') + "\" placeholder=\"ชื่อผู้เซ็น\">\n      <label class=\"f\">ลายเซ็น <span class=\"req\">*</span></label>\n      <div class=\"sig-wrap\"><canvas id=\"sgPad\"></canvas><div class=\"ph-line\"></div><div class=\"ph-tx\">เซ็นชื่อในกรอบนี้</div></div>\n      <div style=\"text-align:right;margin-top:6px\"><button class=\"btn-link\" id=\"sgClear\">ล้างลายเซ็น</button></div>",
+      body: (extra || '') + "<div class=\"stepper\">" + step.map(on => "<div class=\"" + (on ? 'on' : '') + "\"></div>").join('') + "</div>\n      <label class=\"f\">ชื่อ-นามสกุล " + esc(who) + " <span class=\"req\">*</span></label>\n      <input type=\"text\" id=\"sgName\" value=\"" + esc(defaultName || '') + "\" placeholder=\"ชื่อผู้เซ็น\"" + (lockName ? ' readonly style=\"background:#F1F5FA\"' : '') + ">\n      <label class=\"f\">ลายเซ็น <span class=\"req\">*</span></label>\n      <div class=\"sig-wrap\"><canvas id=\"sgPad\"></canvas><div class=\"ph-line\"></div><div class=\"ph-tx\">เซ็นชื่อในกรอบนี้</div></div>\n      <div style=\"text-align:right;margin-top:6px\"><button class=\"btn-link\" id=\"sgClear\">ล้างลายเซ็น</button></div>",
       buttons: [{
         label: 'ยกเลิก',
         cls: 'btn-ghost',
@@ -1830,18 +1884,14 @@
   function onSendReport() {
     if (!S.saved || S.dirty || !S.draftId) return toast('กรุณากด “' + (S.mode === 'DOC' ? 'ส่งเอกสาร' : 'เก็บบันทึก') + '” ก่อนส่งรายงาน', 'err');
     openSigModal({
-      title: 'ลายเซ็นผู้ส่งคืน (ร้านค้า)',
-      who: 'ผู้ส่งคืน',
-      step: [1, 0],
-      onSave: sender => openSigModal({
         title: 'ลายเซ็นผู้รับคืน',
         who: 'ผู้รับคืน',
         defaultName: USER ? USER.name : '',
-        step: [1, 1],
+        step: [1],
         onSave: async receiver => {
           showLoading('กำลังส่งรายงาน…');
           try {
-            const r = await call('submitReturn', S.draftId, sender, receiver);
+            const r = await call('submitReturn', S.draftId, null, receiver);
             S.returnNo = r.returnNo;
             S.returnDate = r.returnDate;
             persist();
@@ -1853,7 +1903,6 @@
             errorBox(e);
           }
         }
-      })
     });
   }
 
@@ -1976,7 +2025,7 @@
   const AST = {
     PENDING: { label: 'รอตรวจสอบ', color: '#C0392B', bg: '#FDECEA', fields: [] },
     COUNTED: { label: 'ตรวจนับแล้ว', color: '#1F62AE', bg: '#E3EEFA', fields: [] },
-    APPROVED_GIFT: { label: 'อนุมัติแล้ว (ใช้ของแถมชดเชย)', color: '#1E8A55', bg: '#E5F5EC', fields: [['BillDate', 'วันที่บิล', 'date'], ['BillNo', 'เลขที่บิล', 'text']] },
+    APPROVED_GIFT: { label: 'อนุมัติแล้ว (ใช้ของแถมชดเชย)', color: '#1E8A55', bg: '#E5F5EC', fields: [['BillRefType', 'ประเภทเลขที่', 'reftype'], ['BillDate', 'วันที่', 'date'], ['BillNo', 'เลขที่', 'text']] },
     WAIT_CN: { label: 'รออนุมัติ (ตรวจสอบแล้ว รอออกใบลดหนี้)', color: '#D35400', bg: '#FDEBD8', fields: [] },
     CN_ISSUED: { label: 'ออกใบลดหนี้แล้ว (รอแนบ)', color: '#A67C00', bg: '#FFF6C7', fields: [['CNDate', 'วันที่ใบลดหนี้', 'date'], ['CNNo', 'เลขที่ใบลดหนี้', 'text']] },
     DONE: { label: 'สำเร็จ (วางบิลเรียบร้อย)', color: '#0B6B3A', bg: '#D3EFDD', fields: [['BillingDate', 'วันที่วางบิล', 'date'], ['BillingNo', 'เลขที่วางบิล', 'text']] }
@@ -2076,7 +2125,8 @@
     $('#inbList').innerHTML = list.map(x => {
       const s = AST[x.status] || AST.PENDING;
       const info = [];
-      if (x.BillNo) info.push('บิล: ' + esc(thaiDate(x.BillDate)) + ' · เลขที่ ' + esc(x.BillNo));
+      if (x.BillNo) info.push((x.BillRefType === 'ISSUE' ? 'เบิก: ' : 'บิล: ') + esc(thaiDate(x.BillDate)) + ' · เลขที่ ' + esc(x.BillNo));
+      if (x.giftStage) info.push('ของแถม: ' + gStagePill(x.giftStage));
       if (x.CNNo) info.push('ใบลดหนี้: ' + esc(thaiDate(x.CNDate)) + ' · เลขที่ ' + esc(x.CNNo));
       if (x.BillingNo) info.push('วางบิล: ' + esc(thaiDate(x.BillingDate)) + ' · เลขที่ ' + esc(x.BillingNo));
       return '<div class="inb" style="border-left-color:' + s.color + '" data-no="' + esc(x.returnNo) + '">' +
@@ -2105,8 +2155,18 @@
       const drawFields = () => {
         const s = AST[sel.value];
         sel.style.color = s.color; sel.style.fontWeight = '700'; sel.style.background = s.bg;
-        fieldsBox.innerHTML = s.fields.map(f => '<div><label class="f" style="margin-top:0">' + esc(f[1]) + ' <span class="req">*</span></label>' +
-          '<input type="' + f[2] + '" data-f="' + f[0] + '" value="' + esc(x[f[0]] || '') + '"></div>').join('');
+        const refType = (fieldsBox.querySelector('[data-f="BillRefType"]') || {}).value || x.BillRefType || 'BILL';
+        fieldsBox.innerHTML = s.fields.map(f => '<div><label class="f" style="margin-top:0">' +
+          esc(f[0] === 'BillNo' ? (refType === 'ISSUE' ? 'เลขที่เบิก' : 'เลขที่บิล') : f[1]) + ' <span class="req">*</span></label>' +
+          (f[2] === 'reftype'
+            ? '<select data-f="BillRefType"><option value="BILL"' + (refType === 'BILL' ? ' selected' : '') + '>เลขที่บิล</option><option value="ISSUE"' + (refType === 'ISSUE' ? ' selected' : '') + '>เลขที่เบิก (เบิกของจากแอป GIFT)</option></select>'
+            : '<input type="' + f[2] + '" data-f="' + f[0] + '" value="' + esc(x[f[0]] || '') + '">') + '</div>').join('') +
+          (sel.value === 'APPROVED_GIFT' && refType === 'ISSUE' && !(x.BillRefType === 'ISSUE' && x.BillNo)
+            ? '<div class="lock-hint" style="grid-column:1/-1">ระบบเปิดหน้าเบิกจ่ายของแอป GIFT ให้ (ใส่ร้านและเลขที่รับคืนไว้แล้ว) — เลือกสินค้า กดบันทึก แล้วเลขที่เบิกจะกลับมาเอง <button class="btn-link inbGiftOpen">เปิดหน้าเบิกอีกครั้ง</button></div>' : '');
+        const rt = fieldsBox.querySelector('[data-f="BillRefType"]');
+        if (rt) rt.onchange = () => { drawFields(); if (rt.value === 'ISSUE') openGiftIssue(x); };
+        const again = fieldsBox.querySelector('.inbGiftOpen');
+        if (again) again.onclick = () => openGiftIssue(x);
       };
       sel.onchange = () => {
         if (!x.counted && sel.value !== 'PENDING' && sel.value !== x.status) {
@@ -2141,6 +2201,277 @@
     });
   }
 
+
+  /* ---------- ของแถมชดเชย: เบิกของ → คลังจ่าย → ส่งให้ร้าน ---------- */
+  const GST = {
+    WAIT_REQ: { label: 'สินค้ารอเบิก', color: '#C0392B', bg: '#FDECEA' },
+    REQUESTED: { label: 'รอคลังจ่ายของ', color: '#D35400', bg: '#FDEBD8' },
+    PICKED: { label: 'รับของแล้ว – รอเลือกวิธีส่ง', color: '#A67C00', bg: '#FFF6C7' },
+    SELF: { label: 'ส่งเอง – รอส่ง', color: '#1F62AE', bg: '#E3EEFA' },
+    TEAM: { label: 'ทีมส่ง – รอส่ง', color: '#6C3FB5', bg: '#EFE8FA' },
+    DONE: { label: 'ส่งของแล้ว', color: '#0B6B3A', bg: '#D3EFDD' }
+  };
+  let GIFT = [], GIFT_FILTER = 'TODO', giftTimer = null, lastGiftTodo = null, giftWatch = null;
+  function gStagePill(k) {
+    const s = GST[k] || { label: k, color: '#5B7391', bg: '#EEF2F7' };
+    return '<span class="st-pill" style="background:' + s.bg + ';color:' + s.color + '">' + esc(s.label) + '</span>';
+  }
+  function giftWho() {
+    if (ROLE === 'SALES') return { role: 'SALES', code: USER ? USER.code : '', name: USER ? USER.name : '' };
+    return { role: ROLE, pin: PIN, code: TEAM_USER ? TEAM_USER.code : '' };
+  }
+  /* งานที่ "ต้องทำ" ของแต่ละสิทธิ์ */
+  function giftTodo(g) {
+    if (ROLE === 'SALES') return ['WAIT_REQ', 'PICKED', 'SELF'].indexOf(g.stage) >= 0;
+    if (ROLE === 'WH') return g.stage === 'REQUESTED';
+    if (ROLE === 'TEAM') return g.stage === 'TEAM';
+    return g.stage !== 'DONE';
+  }
+  function startGiftPolling() {
+    stopGiftPolling();
+    lastGiftTodo = null;
+    loadGift(true);
+    giftTimer = setInterval(() => loadGift(true), 60000);
+  }
+  function stopGiftPolling() { if (giftTimer) clearInterval(giftTimer); giftTimer = null; }
+  async function loadGift(silent) {
+    if (!ROLE || (ROLE === 'SALES' && !USER)) return;
+    if (!silent) $('#giftList').innerHTML = '<div class="muted">กำลังโหลด…</div>';
+    try {
+      GIFT = await call('listGift', giftWho());
+      const todo = GIFT.filter(giftTodo).length;
+      const b = $('#gBadge');
+      b.textContent = todo;
+      b.classList.toggle('hidden', !todo || ROLE === 'ADMIN');
+      if (lastGiftTodo !== null && todo > lastGiftTodo && ROLE !== 'ADMIN') {
+        toast((ROLE === 'WH' ? 'มีสินค้ารอเบิกใหม่ ' : ROLE === 'TEAM' ? 'มีงานส่งสินค้าใหม่ ' : 'มีงานของแถมรอดำเนินการ ') + (todo - lastGiftTodo) + ' รายการ', 'ok');
+        if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
+      }
+      lastGiftTodo = todo;
+      if (!$('#tab-gift').classList.contains('hidden')) renderGift();
+    } catch (e) {
+      if (!silent) $('#giftList').innerHTML = '<div style="color:var(--err)">' + esc(e.message) + '</div>';
+    }
+  }
+  function renderGift() {
+    const keys = ['TODO', 'ALL'].concat(Object.keys(GST));
+    const cnt = k => k === 'ALL' ? GIFT.length : k === 'TODO' ? GIFT.filter(giftTodo).length : GIFT.filter(g => g.stage === k).length;
+    $('#giftChips').innerHTML = keys.map(k => '<button class="st-chip' + (GIFT_FILTER === k ? ' on' : '') + '" data-k="' + k + '">' +
+      (k === 'TODO' ? 'ต้องทำ' : k === 'ALL' ? 'ทั้งหมด' : '<span class="st-dot" style="background:' + GST[k].color + '"></span>' + esc(GST[k].label)) +
+      ' (' + cnt(k) + ')</button>').join('');
+    $('#giftChips').querySelectorAll('.st-chip').forEach(b => b.onclick = () => { GIFT_FILTER = b.dataset.k; renderGift(); });
+    const list = GIFT.filter(g => GIFT_FILTER === 'ALL' ? true : GIFT_FILTER === 'TODO' ? giftTodo(g) : g.stage === GIFT_FILTER);
+    if (!list.length) { $('#giftList').innerHTML = '<div class="empty">' + (GIFT_FILTER === 'TODO' ? 'ไม่มีงานที่ต้องทำตอนนี้' : 'ไม่มีรายการ') + '</div>'; return; }
+    $('#giftList').innerHTML = list.map(g => {
+      const s = GST[g.stage] || GST.WAIT_REQ;
+      const items = g.items && g.items.length
+        ? '<div class="g-items">' + g.items.map(it => '<div><span>' + esc(it.name || it.code) + (it.code ? ' <span class="muted small">(' + esc(it.code) + ')</span>' : '') + '</span><b>' + esc(String(it.qty)) + ' ' + esc(it.unit || '') + '</b></div>').join('') + '</div>'
+        : '<div class="g-step">รายการตามใบเบิก ' + esc(g.issueNo || '-') + '</div>';
+      const steps = [];
+      if (g.pickAt) steps.push('คลังจ่ายของ ' + esc(thaiDate(g.pickAt)) + ' ' + esc(g.pickAt.slice(11, 16)));
+      if (g.mode === 'TEAM') steps.push('ทีมส่ง: ' + esc(g.teamName));
+      if (g.mode === 'SELF') steps.push('ส่งเอง');
+      if (g.deliveredAt) steps.push('ส่งแล้ว ' + esc(thaiDate(g.deliveredAt)) + ' ' + esc(g.deliveredAt.slice(11, 16)) + ' โดย ' + esc(g.delivName));
+      return '<div class="inb" style="border-left-color:' + s.color + '" data-no="' + esc(g.returnNo) + '">' +
+        '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="no">' + esc(g.returnNo) + '</span>' + gStagePill(g.stage) + '</div>' +
+        '<div class="small" style="margin-top:4px"><b>' + esc(g.storeCode) + '</b> · ' + esc(g.storeName) + '</div>' +
+        '<div class="small muted">เลขที่เบิก ' + esc(g.issueNo || '-') + (g.issueDate ? ' · ' + esc(thaiDate(g.issueDate)) : '') +
+        (g.salesmanName ? ' · 👤 ' + esc(g.salesmanName) : '') + '</div>' + items +
+        (steps.length ? '<div class="g-step">' + steps.join(' · ') + '</div>' : '') +
+        '<div class="acts">' + giftButtons(g) + '</div></div>';
+    }).join('');
+    $('#giftList').querySelectorAll('.inb').forEach(card => {
+      const g = GIFT.find(i => i.returnNo === card.dataset.no);
+      card.querySelectorAll('[data-act]').forEach(b => b.onclick = () => giftDo(g, b.dataset.act));
+    });
+  }
+  function giftButtons(g) {
+    const own = ROLE === 'ADMIN' || (ROLE === 'SALES' && USER && g.salesmanCode === USER.code);
+    const b = (act, label, cls) => '<button class="btn ' + (cls || 'btn-primary') + ' btn-sm" data-act="' + act + '">' + label + '</button>';
+    const out = [];
+    if (g.stage === 'WAIT_REQ' && own) out.push(b('REQUEST', '📦 เบิกสินค้า'));
+    if (g.stage === 'REQUESTED' && (ROLE === 'WH' || ROLE === 'ADMIN')) out.push(b('PICK', '✔ จ่ายของ + ถ่ายรูป'));
+    if (g.stage === 'REQUESTED' && ROLE === 'SALES') out.push('<span class="small muted">รอคลังสินค้าจ่ายของ</span>');
+    if ((g.stage === 'PICKED' || g.stage === 'SELF' || g.stage === 'TEAM') && own) {
+      if (g.stage !== 'SELF') out.push(b('SELF', '🛵 ส่งเอง', g.stage === 'PICKED' ? 'btn-primary' : 'btn-outline'));
+      out.push(b('TEAM', g.stage === 'TEAM' ? '🚚 เปลี่ยนทีมส่ง' : '🚚 ให้ทีมส่ง', 'btn-outline'));
+    }
+    if ((g.stage === 'SELF' && own) || (g.stage === 'TEAM' && (ROLE === 'ADMIN' || (ROLE === 'TEAM' && TEAM_USER && g.teamCode === TEAM_USER.code))))
+      out.push(b('DELIVER', '✍ ส่งสินค้า (ร้านเซ็นรับ)', 'btn-ok'));
+    if (g.pickPhotoCount) out.push(b('PHOTO_PICK', '🖼 รูปรับของ', 'btn-ghost'));
+    if (g.stage === 'DONE') out.push(b('PHOTO_DELIV', '🖼 หลักฐานการส่ง', 'btn-ghost'));
+    return out.join('');
+  }
+  async function giftSend(g, action, data, okMsg) {
+    showLoading('กำลังบันทึก…');
+    try {
+      const upd = await call('giftAction', giftWho(), g.returnNo, action, data || {});
+      const i = GIFT.findIndex(o => o.returnNo === g.returnNo);
+      if (i >= 0) GIFT[i] = upd;
+      hideLoading();
+      toast(okMsg, 'ok');
+      lastGiftTodo = GIFT.filter(giftTodo).length;
+      $('#gBadge').textContent = lastGiftTodo;
+      $('#gBadge').classList.toggle('hidden', !lastGiftTodo || ROLE === 'ADMIN');
+      renderGift();
+    } catch (e) { errorBox(e); }
+  }
+  function giftItemsHtml(g) {
+    return '<div class="small"><b>' + esc(g.returnNo) + '</b> · ' + esc(g.storeCode) + ' ' + esc(g.storeName) + ' · เลขที่เบิก ' + esc(g.issueNo || '-') + '</div>' +
+      (g.items && g.items.length ? '<div class="g-items">' + g.items.map(it => '<div><span>' + esc(it.name || it.code) + '</span><b>' + esc(String(it.qty)) + ' ' + esc(it.unit || '') + '</b></div>').join('') + '</div>' : '');
+  }
+  /* ถ่ายรูป (บังคับอย่างน้อย 1 รูป) */
+  function photoModal(title, intro, btnLabel, onDone) {
+    const shots = [];
+    openModal({
+      title: title,
+      body: intro + '<label class="btn btn-outline full" style="margin-top:10px">📷 ถ่ายรูป / เลือกรูป<input type="file" id="gpIn" accept="image/*" capture="environment" multiple hidden></label>' +
+        '<div class="g-thumbs" id="gpThumbs"></div><div class="small muted" id="gpCnt" style="margin-top:6px">ยังไม่มีรูป (ต้องมีอย่างน้อย 1 รูป)</div>',
+      buttons: [{ label: 'ยกเลิก', cls: 'btn-ghost', fn: closeModal }, {
+        label: btnLabel, fn: () => {
+          if (!shots.length) return toast('กรุณาถ่ายรูปอย่างน้อย 1 รูป', 'err');
+          closeModal();
+          onDone(shots.slice());
+        }
+      }]
+    });
+    const draw = () => {
+      $('#gpThumbs').innerHTML = shots.map((s, i) => '<img src="' + s + '" data-i="' + i + '" title="แตะเพื่อลบ">').join('');
+      $('#gpThumbs').querySelectorAll('img').forEach(im => im.onclick = () => { shots.splice(+im.dataset.i, 1); draw(); });
+      $('#gpCnt').textContent = shots.length ? shots.length + ' รูป (แตะรูปเพื่อลบ)' : 'ยังไม่มีรูป (ต้องมีอย่างน้อย 1 รูป)';
+    };
+    $('#gpIn').onchange = async e => {
+      const files = Array.from(e.target.files || []).slice(0, 6 - shots.length);
+      for (const f of files) { try { shots.push(await compressImage(f)); } catch (er) { /* ข้ามรูปที่อ่านไม่ได้ */ } }
+      e.target.value = '';
+      draw();
+    };
+  }
+  function giftDo(g, act) {
+    if (act === 'REQUEST') {
+      return openModal({
+        title: 'เบิกสินค้า · ' + g.returnNo,
+        body: giftItemsHtml(g) + '<p class="hint" style="margin-top:8px">ส่งคำขอให้คลังสินค้าเตรียมของตามรายการนี้</p>',
+        buttons: [{ label: 'ยกเลิก', cls: 'btn-ghost', fn: closeModal }, { label: 'ยืนยันเบิกสินค้า', fn: () => { closeModal(); giftSend(g, 'REQUEST', {}, 'ส่งคำขอเบิกไปที่คลังสินค้าแล้ว'); } }]
+      });
+    }
+    if (act === 'PICK') {
+      return photoModal('จ่ายของ · ' + g.returnNo, giftItemsHtml(g) + '<p class="hint" style="margin-top:8px">จ่ายของให้ <b>' + esc(g.salesmanName || 'พนักงานขาย') + '</b> ตามรายการ แล้วถ่ายรูปตอนรับของ</p>',
+        'บันทึกจ่ายของ', shots => giftSend(g, 'PICK', { photos: shots }, 'บันทึกจ่ายของแล้ว — แจ้งพนักงานขายแล้ว'));
+    }
+    if (act === 'SELF') return giftSend(g, 'ASSIGN', { mode: 'SELF' }, 'เลือกส่งเองแล้ว — กด “ส่งสินค้า” เมื่อถึงร้าน');
+    if (act === 'TEAM') {
+      const team = (BOOT && BOOT.team) || [];
+      openModal({
+        title: 'ให้ทีมส่ง · ' + g.returnNo,
+        body: giftItemsHtml(g) + '<label class="f">ชื่อทีมส่ง <span class="req">*</span></label><select id="gtSel"><option value="">— เลือกชื่อทีมส่ง —</option>' +
+          team.map(t => '<option value="' + esc(t[0]) + '"' + (t[0] === g.teamCode ? ' selected' : '') + '>' + esc(t[1]) + '  (' + esc(t[0]) + ')</option>').join('') + '</select>',
+        buttons: [{ label: 'ยกเลิก', cls: 'btn-ghost', fn: closeModal }, {
+          label: 'มอบงานให้ทีมส่ง', fn: () => {
+            const code = $('#gtSel').value;
+            if (!code) return toast('กรุณาเลือกชื่อทีมส่ง', 'err');
+            closeModal();
+            giftSend(g, 'ASSIGN', { mode: 'TEAM', teamCode: code }, 'มอบงานให้ทีมส่งแล้ว');
+          }
+        }]
+      });
+      return;
+    }
+    if (act === 'DELIVER') {
+      const senderName = ROLE === 'TEAM' ? (TEAM_USER ? TEAM_USER.name : '') : (USER ? USER.name : '');
+      return openSigModal({
+        title: 'ร้านค้าเซ็นรับสินค้า',
+        who: 'ผู้รับสินค้า (ชื่อร้าน)',
+        step: [1, 0, 0],
+        defaultName: g.storeName,
+        lockName: true,
+        extra: giftItemsHtml(g),
+        onSave: cust => openSigModal({
+          title: 'ผู้ส่งสินค้าเซ็นชื่อ',
+          who: 'ผู้ส่งสินค้า',
+          step: [1, 1, 0],
+          defaultName: senderName,
+          onSave: sender => photoModal('ถ่ายรูปตอนส่งสินค้า', '<div class="stepper"><div class="on"></div><div class="on"></div><div class="on"></div></div>' + giftItemsHtml(g),
+            'จบงานส่งสินค้า', shots => giftSend(g, 'DELIVER', { cust: cust, sender: sender, photos: shots }, 'ส่งสินค้าเรียบร้อย — จบงาน'))
+        })
+      });
+    }
+    if (act === 'PHOTO_PICK' || act === 'PHOTO_DELIV') {
+      showLoading('กำลังโหลดรูป…');
+      call('getGiftPhotos', giftWho(), g.returnNo, act === 'PHOTO_PICK' ? 'PICK' : 'DELIV').then(list => {
+        hideLoading();
+        openModal({
+          title: (act === 'PHOTO_PICK' ? 'รูปตอนรับของ · ' : 'หลักฐานการส่ง · ') + g.returnNo,
+          body: (act === 'PHOTO_DELIV' ? '<div class="small">ผู้รับ: <b>' + esc(g.custName) + '</b> · ผู้ส่ง: <b>' + esc(g.delivName) + '</b></div>' : '') +
+            '<div class="g-thumbs">' + list.map(u => '<img src="' + u + '" style="width:120px;height:120px;object-fit:contain;background:#fff">').join('') + '</div>',
+          buttons: [{ label: 'ปิด', cls: 'btn-ghost', fn: closeModal }]
+        });
+      }).catch(errorBox);
+    }
+  }
+
+  /* แอดมิน: เปิดหน้าเบิกจ่ายของแอป GIFT พร้อมข้อมูลร้าน + เลขที่รับคืน แล้วรอเลขที่เบิกกลับมา */
+  function b64url(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    bytes.forEach(b => { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function openGiftIssue(x) {
+    const url = BOOT && BOOT.giftUrl;
+    if (!url) return toast('ยังไม่ได้ตั้งค่า GIFT_URL ในชีต SETTINGS', 'err');
+    if (!x.counted) return toast('ยังไม่ได้ตรวจนับ — ติ๊ก “ตรวจนับแล้ว” ให้ครบก่อน', 'err');
+    const pre = {
+      source: 'return', ref: x.returnNo, refBill: x.returnNo,
+      refDate: /^\d{4}-\d{2}-\d{2}/.test(String(x.returnDate || '')) ? String(x.returnDate).slice(0, 10) : '',
+      storeCode: x.storeCode, storeName: x.storeName, reason: 'เบิกของแถมชดเชยราคา', employee: x.salesmanName || ''
+    };
+    const w = window.open(url + (url.indexOf('?') >= 0 ? '&' : '?') + 'prefill=' + b64url(JSON.stringify(pre)), '_blank');
+    if (!w) toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ — อนุญาตป๊อปอัปแล้วกด “เปิดหน้าเบิกอีกครั้ง”', 'err');
+    watchIssue(x.returnNo);
+  }
+  function watchIssue(returnNo) {
+    if (giftWatch) clearInterval(giftWatch.timer);
+    const started = Date.now();
+    giftWatch = { returnNo: returnNo, timer: setInterval(async () => {
+      if (Date.now() - started > 15 * 60000) { clearInterval(giftWatch.timer); giftWatch = null; return; }
+      await loadInbox(true);
+      if (issueLinked(returnNo)) doneWatch(returnNo);
+    }, 8000) };
+  }
+  function issueLinked(returnNo) {
+    const x = INBOX.find(o => o.returnNo === returnNo);
+    return x && x.status === 'APPROVED_GIFT' && x.BillRefType === 'ISSUE' && x.BillNo;
+  }
+  function doneWatch(returnNo) {
+    if (giftWatch) clearInterval(giftWatch.timer);
+    giftWatch = null;
+    const x = INBOX.find(o => o.returnNo === returnNo);
+    toast('ได้เลขที่เบิก ' + (x ? x.BillNo : '') + ' แล้ว — แจ้งพนักงานขาย “สินค้ารอเบิก”', 'ok');
+    renderInbox();
+    loadGift(true);
+  }
+  /* หน้า GIFT แจ้งกลับผ่าน postMessage (ถ้าเซิร์ฟเวอร์เชื่อมกันไม่ได้ จะบันทึกเลขที่เบิกจากฝั่งนี้แทน) */
+  window.addEventListener('message', async ev => {
+    const d = ev.data || {};
+    if (d.type !== 'tmu-gift-issued' || !d.ref || !IS_ADMIN) return;
+    await loadInbox(true);
+    if (issueLinked(d.ref)) return doneWatch(d.ref);
+    setTimeout(async () => {
+      await loadInbox(true);
+      if (issueLinked(d.ref)) return doneWatch(d.ref);
+      try {
+        const upd = await call('setAdminStatus', PIN, d.ref, 'APPROVED_GIFT', { BillRefType: 'ISSUE', BillDate: String(d.issueDate || '').slice(0, 10) || todayIso(), BillNo: String(d.issueNo) });
+        const i = INBOX.findIndex(o => o.returnNo === d.ref);
+        if (i >= 0) INBOX[i] = upd;
+        doneWatch(d.ref);
+      } catch (e) { errorBox(e); }
+    }, 4000);
+  });
+  function todayIso() {
+    const n = new Date();
+    return n.getFullYear() + '-' + ('0' + (n.getMonth() + 1)).slice(-2) + '-' + ('0' + n.getDate()).slice(-2);
+  }
 
   /* ---------- แอดมิน: แก้ไขรายการ / ราคาชดเชย ---------- */
   function money(n) {
