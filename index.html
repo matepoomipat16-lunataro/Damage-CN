@@ -443,9 +443,10 @@
   /* ใส่ URL ของ Web app (/exec) เมื่อนำหน้านี้ไปโฮสต์นอก Apps Script เช่น GitHub Pages (เพื่อเปิดกล้องสแกนสดได้) */
   const API_URL = 'https://script.google.com/macros/s/AKfycbxLzbzb_JtnwJMxfOOQkD3K8GEhuXVilcD5XOTsvMbaj0rf9FfJI9GidW0LH26xYArdQA/exec'; // ใช้เมื่อเปิดนอก Apps Script (GitHub) — ใน Apps Script ระบบไม่ใช้ค่านี้
   /* ===== เวอร์ชัน — เปลี่ยนทุกครั้งที่แก้ไข (ต้องตรงกับ CFG.VERSION ใน Code.gs) ===== */
-  const APP_VERSION = '1.24';
+  const APP_VERSION = '1.25';
   const APP_DATE = '2026-12-07';
   const CHANGELOG = [
+    ['1.25', '2026-12-07', ['สินค้ารอเบิก: แสดงรายการสินค้าในใบเบิกเสมอ — ถ้ายังไม่มี ระบบดึงจากใบเบิกในแอป GIFT ให้อัตโนมัติ (พนักงานขาย / คลัง / ทีมส่ง)']],
     ['1.24', '2026-12-07', ['อนุมัติแล้ว (ใช้ของแถมชดเชย): เลือก “เลขที่บิล” หรือ “เลขที่เบิก” และเปลี่ยน “วันที่บิล” เป็น “วันที่”', 'เลือกเลขที่เบิก → เปิดหน้าเบิกจ่ายแอป GIFT ใส่ร้านและเลขที่รับคืนให้ บันทึกแล้วเลขที่เบิกกลับมาเอง', 'แท็บใหม่ “สินค้ารอเบิก”: พนักงานขายกดเบิก → คลังจ่ายของ + ถ่ายรูป → ส่งเอง หรือ มอบทีมส่ง', 'ส่งสินค้า: ร้านเซ็นรับ (ชื่อตามร้าน) ผู้ส่งเซ็น ถ่ายรูป จบงาน', 'สิทธิ์ใหม่ “ทีมส่ง” — เลือกชื่อตัวเอง เห็นเฉพาะงานส่งของตัวเอง']],
     ['1.23', '2026-12-07', ['ยกเลิกลายเซ็นผู้ส่งคืน (ร้านค้า) — ส่งรายงานโดยเซ็นเฉพาะผู้รับคืน', 'PDF / Excel ใบใหม่แสดงเฉพาะลายเซ็นผู้รับคืน (ใบเก่ายังแสดงลายเซ็นร้านตามเดิม)']],
     ['1.22', '2026-12-04', ['สถานะแจ้งเตือนใหม่ “ตรวจนับแล้ว” (สีน้ำเงิน) — เปลี่ยนให้อัตโนมัติเมื่อคลังสินค้าติ๊กตรวจนับครบทุกรายการและกดบันทึก', 'แอดมินได้รับแจ้งเตือนเมื่อมีใบที่ตรวจนับเสร็จใหม่', 'ถ้าเอาติ๊กออกภายหลัง สถานะกลับเป็น “รอตรวจสอบ”']],
@@ -2266,7 +2267,7 @@
       const s = GST[g.stage] || GST.WAIT_REQ;
       const items = g.items && g.items.length
         ? '<div class="g-items">' + g.items.map(it => '<div><span>' + esc(it.name || it.code) + (it.code ? ' <span class="muted small">(' + esc(it.code) + ')</span>' : '') + '</span><b>' + esc(String(it.qty)) + ' ' + esc(it.unit || '') + '</b></div>').join('') + '</div>'
-        : '<div class="g-step">รายการตามใบเบิก ' + esc(g.issueNo || '-') + '</div>';
+        : '<div class="g-items" style="color:var(--err)">ไม่พบรายการสินค้าของใบเบิก ' + esc(g.issueNo || '-') + ' ในแอป GIFT — ตรวจเลขที่เบิกให้ตรงกับแอป GIFT</div>';
       const steps = [];
       if (g.pickAt) steps.push('คลังจ่ายของ ' + esc(thaiDate(g.pickAt)) + ' ' + esc(g.pickAt.slice(11, 16)));
       if (g.mode === 'TEAM') steps.push('ทีมส่ง: ' + esc(g.teamName));
@@ -2318,7 +2319,9 @@
   }
   function giftItemsHtml(g) {
     return '<div class="small"><b>' + esc(g.returnNo) + '</b> · ' + esc(g.storeCode) + ' ' + esc(g.storeName) + ' · เลขที่เบิก ' + esc(g.issueNo || '-') + '</div>' +
-      (g.items && g.items.length ? '<div class="g-items">' + g.items.map(it => '<div><span>' + esc(it.name || it.code) + '</span><b>' + esc(String(it.qty)) + ' ' + esc(it.unit || '') + '</b></div>').join('') + '</div>' : '');
+      (g.items && g.items.length
+        ? '<div class="small" style="margin-top:8px;font-weight:700">รายการที่เบิก (' + g.items.length + ' รายการ)</div><div class="g-items">' + g.items.map(it => '<div><span>' + esc(it.name || it.code) + (it.code ? ' <span class="muted small">(' + esc(it.code) + ')</span>' : '') + '</span><b>' + esc(String(it.qty)) + ' ' + esc(it.unit || '') + '</b></div>').join('') + '</div>'
+        : '<div class="g-items" style="color:var(--err)">ไม่พบรายการสินค้าของใบเบิกนี้ในแอป GIFT</div>');
   }
   /* ถ่ายรูป (บังคับอย่างน้อย 1 รูป) */
   function photoModal(title, intro, btnLabel, onDone) {
