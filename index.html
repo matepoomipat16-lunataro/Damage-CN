@@ -443,9 +443,10 @@
   /* ใส่ URL ของ Web app (/exec) เมื่อนำหน้านี้ไปโฮสต์นอก Apps Script เช่น GitHub Pages (เพื่อเปิดกล้องสแกนสดได้) */
   const API_URL = 'https://script.google.com/macros/s/AKfycbxLzbzb_JtnwJMxfOOQkD3K8GEhuXVilcD5XOTsvMbaj0rf9FfJI9GidW0LH26xYArdQA/exec'; // ใช้เมื่อเปิดนอก Apps Script (GitHub) — ใน Apps Script ระบบไม่ใช้ค่านี้
   /* ===== เวอร์ชัน — เปลี่ยนทุกครั้งที่แก้ไข (ต้องตรงกับ CFG.VERSION ใน Code.gs) ===== */
-  const APP_VERSION = '1.25';
+  const APP_VERSION = '1.26';
   const APP_DATE = '2026-12-07';
   const CHANGELOG = [
+    ['1.26', '2026-12-07', ['สินค้ารอเบิก: แต่ละสิทธิ์เห็นเฉพาะสถานะที่ตัวเองรับผิดชอบ (แอดมินเห็นทั้งหมด)', 'พนักงานขาย: สินค้ารอเบิก / รอเลือกวิธีส่ง / ส่งเอง / ทีมส่ง / ส่งของแล้ว', 'คลังสินค้า: รอคลังจ่ายของ / จ่ายของแล้ว', 'ทีมส่ง: รอส่ง / ส่งของแล้ว']],
     ['1.25', '2026-12-07', ['สินค้ารอเบิก: แสดงรายการสินค้าในใบเบิกเสมอ — ถ้ายังไม่มี ระบบดึงจากใบเบิกในแอป GIFT ให้อัตโนมัติ (พนักงานขาย / คลัง / ทีมส่ง)']],
     ['1.24', '2026-12-07', ['อนุมัติแล้ว (ใช้ของแถมชดเชย): เลือก “เลขที่บิล” หรือ “เลขที่เบิก” และเปลี่ยน “วันที่บิล” เป็น “วันที่”', 'เลือกเลขที่เบิก → เปิดหน้าเบิกจ่ายแอป GIFT ใส่ร้านและเลขที่รับคืนให้ บันทึกแล้วเลขที่เบิกกลับมาเอง', 'แท็บใหม่ “สินค้ารอเบิก”: พนักงานขายกดเบิก → คลังจ่ายของ + ถ่ายรูป → ส่งเอง หรือ มอบทีมส่ง', 'ส่งสินค้า: ร้านเซ็นรับ (ชื่อตามร้าน) ผู้ส่งเซ็น ถ่ายรูป จบงาน', 'สิทธิ์ใหม่ “ทีมส่ง” — เลือกชื่อตัวเอง เห็นเฉพาะงานส่งของตัวเอง']],
     ['1.23', '2026-12-07', ['ยกเลิกลายเซ็นผู้ส่งคืน (ร้านค้า) — ส่งรายงานโดยเซ็นเฉพาะผู้รับคืน', 'PDF / Excel ใบใหม่แสดงเฉพาะลายเซ็นผู้รับคืน (ใบเก่ายังแสดงลายเซ็นร้านตามเดิม)']],
@@ -961,6 +962,7 @@
     TEAM_USER = null;
     ROLE = '';
     stopGiftPolling();
+    GIFT = []; GIFT_FILTER = '';
     $('#tabGift').classList.add('hidden');
     if (IS_ADMIN) logoutAdmin();
     IS_ADMIN = false; IS_WH = false; PIN = '';
@@ -2254,15 +2256,29 @@
       if (!silent) $('#giftList').innerHTML = '<div style="color:var(--err)">' + esc(e.message) + '</div>';
     }
   }
+  /* ปุ่มสถานะของแต่ละสิทธิ์ — เห็นเฉพาะส่วนที่ตัวเองรับผิดชอบ (แอดมินเห็นทุกสถานะ) */
+  function giftChipDefs() {
+    const st = k => ({ key: k, label: GST[k].label, color: GST[k].color, test: g => g.stage === k });
+    if (ROLE === 'SALES') return [st('WAIT_REQ'), st('PICKED'), st('SELF'), st('TEAM'), st('DONE')];
+    if (ROLE === 'WH') return [st('REQUESTED'), { key: 'PICKED_BY_WH', label: 'จ่ายของแล้ว', color: '#0B6B3A', test: g => !!g.pickAt }];
+    if (ROLE === 'TEAM') return [st('TEAM'), st('DONE')];
+    return [{ key: 'TODO', label: 'ต้องทำ', test: giftTodo }].concat(Object.keys(GST).map(st));
+  }
   function renderGift() {
-    const keys = ['TODO', 'ALL'].concat(Object.keys(GST));
-    const cnt = k => k === 'ALL' ? GIFT.length : k === 'TODO' ? GIFT.filter(giftTodo).length : GIFT.filter(g => g.stage === k).length;
-    $('#giftChips').innerHTML = keys.map(k => '<button class="st-chip' + (GIFT_FILTER === k ? ' on' : '') + '" data-k="' + k + '">' +
-      (k === 'TODO' ? 'ต้องทำ' : k === 'ALL' ? 'ทั้งหมด' : '<span class="st-dot" style="background:' + GST[k].color + '"></span>' + esc(GST[k].label)) +
-      ' (' + cnt(k) + ')</button>').join('');
+    const defs = giftChipDefs();
+    const mine = g => defs.some(d => d.key !== 'TODO' && d.test(g));
+    const keys = defs.map(d => d.key).concat(['ALL']);
+    if (keys.indexOf(GIFT_FILTER) < 0) GIFT_FILTER = keys[0];
+    const testOf = k => k === 'ALL' ? mine : defs.find(d => d.key === k).test;
+    $('#giftChips').innerHTML = keys.map(k => {
+      const d = defs.find(x => x.key === k);
+      return '<button class="st-chip' + (GIFT_FILTER === k ? ' on' : '') + '" data-k="' + k + '">' +
+        (k === 'ALL' ? 'ทั้งหมด' : (d.color ? '<span class="st-dot" style="background:' + d.color + '"></span>' : '') + esc(d.label)) +
+        ' (' + GIFT.filter(testOf(k)).length + ')</button>';
+    }).join('');
     $('#giftChips').querySelectorAll('.st-chip').forEach(b => b.onclick = () => { GIFT_FILTER = b.dataset.k; renderGift(); });
-    const list = GIFT.filter(g => GIFT_FILTER === 'ALL' ? true : GIFT_FILTER === 'TODO' ? giftTodo(g) : g.stage === GIFT_FILTER);
-    if (!list.length) { $('#giftList').innerHTML = '<div class="empty">' + (GIFT_FILTER === 'TODO' ? 'ไม่มีงานที่ต้องทำตอนนี้' : 'ไม่มีรายการ') + '</div>'; return; }
+    const list = GIFT.filter(testOf(GIFT_FILTER));
+    if (!list.length) { $('#giftList').innerHTML = '<div class="empty">' + (keys.indexOf(GIFT_FILTER) === 0 ? 'ไม่มีงานที่ต้องทำตอนนี้' : 'ไม่มีรายการ') + '</div>'; return; }
     $('#giftList').innerHTML = list.map(g => {
       const s = GST[g.stage] || GST.WAIT_REQ;
       const items = g.items && g.items.length
