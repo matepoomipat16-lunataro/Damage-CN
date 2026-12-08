@@ -26,8 +26,6 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
   :root{
     --navy:#163E6B; --blue:#1F62AE; --blue2:#2F7BD0; --sky:#EAF3FC; --sky2:#D7E8F8;
@@ -447,9 +445,10 @@
   /* ใส่ URL ของ Web app (/exec) เมื่อนำหน้านี้ไปโฮสต์นอก Apps Script เช่น GitHub Pages (เพื่อเปิดกล้องสแกนสดได้) */
   const API_URL = 'https://script.google.com/macros/s/AKfycbxLzbzb_JtnwJMxfOOQkD3K8GEhuXVilcD5XOTsvMbaj0rf9FfJI9GidW0LH26xYArdQA/exec'; // ใช้เมื่อเปิดนอก Apps Script (GitHub) — ใน Apps Script ระบบไม่ใช้ค่านี้
   /* ===== เวอร์ชัน — เปลี่ยนทุกครั้งที่แก้ไข (ต้องตรงกับ CFG.VERSION ใน Code.gs) ===== */
-  const APP_VERSION = '1.29';
-  const APP_DATE = '2026-12-07';
+  const APP_VERSION = '1.30';
+  const APP_DATE = '2026-12-08';
   const CHANGELOG = [
+    ['1.30', '2026-12-08', ['ลิงก์แยกตามสิทธิ์: ?role=sales (พนักงานขาย) / ?role=wh (คลังสินค้า) / ?role=team (ทีมส่ง) — หน้าเข้าสู่ระบบแสดงเฉพาะสิทธิ์นั้น', 'ลิงก์เดิม (ไม่มี ?role) ใช้ได้ทุกสิทธิ์เหมือนเดิม สำหรับแอดมิน', 'โหลดเร็วขึ้น: ตัวสแกนกล้องและตัวอ่าน Excel โหลดเฉพาะสิทธิ์ที่ใช้']],
     ['1.29', '2026-12-07', ['PDF รายละเอียดการชดเชย: เอาช่องลงชื่อผู้จัดทำ / ผู้อนุมัติออก']],
     ['1.28', '2026-12-07', ['อนุมัติแล้ว (ใช้ของแถมชดเชย): หัวข้อใหม่ “รายละเอียดการชดเชย” — วิธีชดเชย เลขที่บิล/เลขที่เบิก มูลค่าสินค้าที่ชดเชย', 'ดูรายการและมูลค่าชดเชยรายสินค้า + สินค้าที่ใช้ชดเชยตามใบเบิก', 'ดาวน์โหลด PDF “รายละเอียดการชดเชยสินค้า” (หัวกระดาษบริษัท)']],
     ['1.27', '2026-12-07', ['คลังสินค้า หน้า “ตรวจนับ / แจ้งเตือน”: แสดงเฉพาะ “รอตรวจนับ” และ “ตรวจนับแล้ว” — ไม่แสดงสถานะอนุมัติ / ใบลดหนี้ / วางบิล ของแอดมิน', 'Apps Script เวอร์ชันเดียวกับหน้าเว็บ (ไม่ขึ้นแถบเตือน)']],
@@ -482,6 +481,37 @@
     ['1.0', '2026-12-01', ['เปิดใช้ระบบรับคืนของเสียร้านค้า']]
   ];
   const IN_GAS = !!(window.google && google.script && google.script.run);
+
+  /* ---------- ลิงก์แยกตามสิทธิ์: ?role=sales | wh | team | admin (ไม่ใส่ = เลือกได้ทุกสิทธิ์) ---------- */
+  const LOCK_ROLE = (function () {
+    let r = '';
+    try { r = (new URLSearchParams(location.search).get('role') || '').toLowerCase(); } catch (e) { r = ''; }
+    return { sales: 'SALES', salesman: 'SALES', wh: 'WH', warehouse: 'WH', team: 'TEAM', delivery: 'TEAM', admin: 'ADMIN' }[r] || '';
+  })();
+  /* ไลบรารีภายนอก โหลดเฉพาะตอนที่สิทธิ์นั้นต้องใช้ */
+  const LIBS = {
+    qr: 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js',
+    xlsx: 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'
+  };
+  const libLoading = {};
+  function loadLib(key) {
+    if (key === 'qr' && typeof window.Html5Qrcode !== 'undefined') return Promise.resolve();
+    if (key === 'xlsx' && typeof window.XLSX !== 'undefined') return Promise.resolve();
+    if (libLoading[key]) return libLoading[key];
+    libLoading[key] = new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = LIBS[key];
+      s.onload = () => res();
+      s.onerror = () => { libLoading[key] = null; rej(new Error('โหลดไลบรารีไม่สำเร็จ — ตรวจสอบอินเทอร์เน็ต')); };
+      document.head.appendChild(s);
+    });
+    return libLoading[key];
+  }
+  function preloadLibs(role) {
+    const later = fn => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 1500));
+    if (role === 'SALES' || role === 'ADMIN') later(() => loadLib('qr').catch(() => {}));
+    if (role === 'ADMIN') later(() => loadLib('xlsx').catch(() => {}));
+  }
   function call(fn, ...args) {
     const p = new Promise((resolve, reject) => {
       const done = r => r && r.ok ? resolve(r.data) : reject(new Error(r && r.error || 'เกิดข้อผิดพลาด'));
@@ -847,7 +877,16 @@
     $('#lgQ').addEventListener('input', fillLoginNames);
     $('#lgGo').onclick = doLogin;
     $('#lgPw').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doLogin(); } });
+    if (LOCK_ROLE) {
+      LG_ROLE = LOCK_ROLE;
+      document.querySelectorAll('#lgRoles button').forEach(b => b.classList.toggle('hidden', b.dataset.r !== LOCK_ROLE));
+      $('#lgRoles').style.gridTemplateColumns = '1fr';
+      const lbl = { SALES: 'พนักงานขาย', WH: 'คลังสินค้า', TEAM: 'ทีมส่ง', ADMIN: 'แอดมิน' }[LOCK_ROLE];
+      document.title = 'ระบบรับคืนของเสีย · ' + lbl + ' - TM Unitrade';
+    }
     const s = readSession();
+    // ลิงก์เฉพาะสิทธิ์: ถ้าเครื่องนี้เคยเข้าด้วยสิทธิ์อื่น ให้เข้าสู่ระบบใหม่
+    if (s && LOCK_ROLE && s.role !== LOCK_ROLE) { showLogin(); return; }
     if (s && s.role === 'SALES' && USER) return applyRole('SALES', '');
     if (s && s.role === 'TEAM' && s.pin && s.code) { TEAM_USER = { code: s.code, name: s.name || '' }; return applyRole('TEAM', s.pin); }
     if (s && (s.role === 'ADMIN' || s.role === 'WH') && s.pin) return applyRole(s.role, s.pin);
@@ -858,6 +897,7 @@
     setLoginRole(LG_ROLE);
   }
   function setLoginRole(r) {
+    if (LOCK_ROLE) r = LOCK_ROLE;
     LG_ROLE = r;
     document.querySelectorAll('#lgRoles button').forEach(b => b.classList.toggle('on', b.dataset.r === r));
     $('#lgSalesBox').classList.toggle('hidden', r !== 'SALES');
@@ -941,6 +981,7 @@
     else if (role === 'WH') enableWh(pin);
     else if (role === 'TEAM') { PIN = pin; }
     renderUserChip();
+    preloadLibs(role);
     startGiftPolling();
     switchTab(role === 'WH' ? 'inbox' : role === 'TEAM' ? 'gift' : 'ret');
   }
@@ -1241,6 +1282,11 @@
     } catch (e) {/* ignore */}
   }
   async function openScanner() {
+    if (typeof window.Html5Qrcode === 'undefined') {
+      showLoading('กำลังเปิดตัวสแกน…');
+      try { await loadLib('qr'); } catch (e) { /* แจ้งในหน้าสแกน */ }
+      hideLoading();
+    }
     scanLocked = false;
     openModal({
       title: 'สแกนบาร์โค้ด',
@@ -2975,8 +3021,12 @@
         { label: 'นำเข้า (เพิ่มเฉพาะรหัสใหม่)', id: 'mpGo', fn: () => uploadRows(type, fileName, def, res.rows.map(toRow)) }]
     });
   }
-  function readImportFile(type, file) {
-    if (typeof XLSX === 'undefined') return errorBox('โหลดตัวอ่านไฟล์ Excel ไม่สำเร็จ');
+  async function readImportFile(type, file) {
+    if (typeof window.XLSX === 'undefined') {
+      showLoading('กำลังโหลดตัวอ่านไฟล์ Excel…');
+      try { await loadLib('xlsx'); } catch (e) { return errorBox('โหลดตัวอ่านไฟล์ Excel ไม่สำเร็จ — ตรวจสอบอินเทอร์เน็ต'); }
+      hideLoading();
+    }
     showLoading('กำลังอ่านไฟล์…');
     const fr = new FileReader();
     fr.onload = () => {
